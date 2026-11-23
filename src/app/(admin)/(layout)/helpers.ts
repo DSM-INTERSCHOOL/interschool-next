@@ -86,6 +86,20 @@ export const adminMenuItems: ISidebarMenuItem[] = [
     //         { id: "apps-commerce-inventory-transferencia", label: "Transferencia", url: "/apps/commerce/inventory/transferencia" },
     //     ],
     // },
+    // Academic module (migrated from academic-service-front-end, course-graph
+    // API). Same as commerce above: needs interschool-core permisos entries
+    // (Accion = url) to appear in the sidebar; reachable by direct URL.
+    // {
+    //     id: "apps-academic-catalogs",
+    //     icon: "lucide--graduation-cap",
+    //     label: "Catálogos académicos",
+    //     children: [
+    //         { id: "apps-academic-academies", label: "Academias", url: "/apps/academic/academies" },
+    //         { id: "apps-academic-categories", label: "Categorías", url: "/apps/academic/categories" },
+    //         { id: "apps-academic-departments", label: "Departamentos", url: "/apps/academic/departments" },
+    //         { id: "apps-academic-faculties", label: "Facultades", url: "/apps/academic/faculties" },
+    //     ],
+    // },
     // {
     //     id: "apps-file-manager",
     //     icon: "lucide--server",
