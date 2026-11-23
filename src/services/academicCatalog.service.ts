@@ -66,6 +66,14 @@ export const getCatalogItems = async ({
     };
 };
 
+// Whole catalog, for dropdowns (catalogs are small: a handful of rows).
+export const getAllCatalogItems = async ({ schoolId, catalog }: ServiceArgs): Promise<CatalogItem[]> => {
+    const response = await courseApi.get<CoursePage<RawCatalogRow>>(`/${schoolId}/${catalog}`);
+    return response.data.data
+        .map((raw) => toItem(catalog, raw))
+        .sort((a, b) => Number(a.index || 0) - Number(b.index || 0) || a.name.localeCompare(b.name));
+};
+
 export const getCatalogItem = async ({ schoolId, catalog, id }: ItemArgs): Promise<CatalogItem> => {
     const response = await courseApi.get(`/${schoolId}/${catalog}/${encodeURIComponent(id)}`);
     // The API answers 200 with an empty body for an unknown ID.

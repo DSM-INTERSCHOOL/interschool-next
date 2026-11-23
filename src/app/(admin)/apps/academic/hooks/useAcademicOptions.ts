@@ -1,0 +1,79 @@
+import { useEffect, useState } from "react";
+
+import { CatalogItem } from "@/interfaces/IAcademicCatalog";
+import { AcademicStageKey } from "@/interfaces/IAcademicStage";
+import { getOrgConfig } from "@/lib/orgConfig";
+import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
+import { getAllCatalogItems } from "@/services/academicCatalog.service";
+
+export interface SelectOption {
+    value: string;
+    label: string;
+}
+
+// Used when the core API (academic stages) isn't reachable, so forms and
+// filters still work with the keys the course-graph data uses.
+const FALLBACK_STAGES: SelectOption[] = [
+    { value: AcademicStageKey.FID, label: "FID" },
+    { value: AcademicStageKey.DAYCARE, label: "DAYCARE" },
+    { value: AcademicStageKey.MATERNAL, label: "MATERNAL" },
+    { value: AcademicStageKey.KINDER, label: "KINDER" },
+    { value: AcademicStageKey.PRIMARIA, label: "PRIMARIA" },
+    { value: AcademicStageKey.SECUNDARIA, label: "SECUNDARIA" },
+    { value: AcademicStageKey.BACHILLERATO, label: "BACHILLERATO" },
+];
+
+const toOptions = (items: CatalogItem[]): SelectOption[] =>
+    items.map((item) => ({ value: item.id, label: item.name || item.id }));
+
+const settledOr = <T>(result: PromiseSettledResult<T>, fallback: T): T =>
+    result.status === "fulfilled" ? result.value : fallback;
+
+// Dropdown options shared by the academic screens: academic stages (core
+// API) plus academies, categories, departments and faculties (course-graph).
+export const useAcademicOptions = () => {
+    const [stages, setStages] = useState<SelectOption[]>(FALLBACK_STAGES);
+    const [academies, setAcademies] = useState<SelectOption[]>([]);
+    const [categories, setCategories] = useState<SelectOption[]>([]);
+    const [departments, setDepartments] = useState<SelectOption[]>([]);
+    const [faculties, setFaculties] = useState<SelectOption[]>([]);
+    const [stagesFromCore, setStagesFromCore] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const load = async () => {
+            const { schoolId } = getOrgConfig();
+            const [stageRes, academyRes, categoryRes, departmentRes, facultyRes] = await Promise.allSettled([
+                getAcademicStagesByPrecedence(),
+                getAllCatalogItems({ schoolId, catalog: "academies" }),
+                getAllCatalogItems({ schoolId, catalog: "categories" }),
+                getAllCatalogItems({ schoolId, catalog: "departments" }),
+                getAllCatalogItems({ schoolId, catalog: "faculties" }),
+            ]);
+            if (stageRes.status === "fulfilled" && stageRes.value.length > 0) {
+                setStages(
+                    stageRes.value.map((stage) => ({ value: stage.academic_stage_key, label: stage.description })),
+                );
+                setStagesFromCore(true);
+            }
+            setAcademies(toOptions(settledOr(academyRes, [])));
+            setCategories(toOptions(settledOr(categoryRes, [])));
+            setDepartments(toOptions(settledOr(departmentRes, [])));
+            setFaculties(toOptions(settledOr(facultyRes, [])));
+            setLoading(false);
+        };
+        load();
+    }, []);
+
+    const stageLabel = (key?: string | null) =>
+        key ? (stages.find((stage) => stage.value === key)?.label ?? key) : "—";
+
+    return { stages, stagesFromCore, academies, categories, departments, faculties, stageLabel, loading };
+};
+
+// Keeps a stored value selectable even when it isn't in the loaded options
+// (e.g. a subject pointing to a faculty that no longer exists).
+export const withCurrentValue = (options: SelectOption[], value?: string | null): SelectOption[] =>
+    value && !options.some((option) => option.value === value)
+        ? [...options, { value, label: `${value} (no encontrado)` }]
+        : options;
