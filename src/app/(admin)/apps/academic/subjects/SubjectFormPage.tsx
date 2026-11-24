@@ -3,52 +3,14 @@
 import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 
-import { SelectOption, useAcademicOptions, withCurrentValue } from "../hooks/useAcademicOptions";
+import { SelectField } from "../components/FormFields";
+import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { SUBJECT_TYPE_OPTIONS } from "./constants";
 import { SubjectFormData, useSubjectForm } from "./hooks";
 
 interface SubjectFormPageProps {
     subjectId?: string;
 }
-
-interface SelectFieldProps {
-    label: string;
-    value: string;
-    options: SelectOption[];
-    onChange: (value: string) => void;
-    placeholder?: string;
-    disabled?: boolean;
-    hint?: string;
-}
-
-const SelectField = ({
-    label,
-    value,
-    options,
-    onChange,
-    placeholder = "Sin asignar",
-    disabled,
-    hint,
-}: SelectFieldProps) => (
-    <div className="form-control">
-        <label className="label">
-            <span className="label-text">{label}</span>
-        </label>
-        <select
-            className="select select-bordered w-full"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            disabled={disabled}>
-            <option value="">{placeholder}</option>
-            {withCurrentValue(options, value).map((option) => (
-                <option key={option.value} value={option.value}>
-                    {option.label}
-                </option>
-            ))}
-        </select>
-        {hint && <span className="text-base-content/60 mt-1 text-xs">{hint}</span>}
-    </div>
-);
 
 export default function SubjectFormPage({ subjectId }: SubjectFormPageProps) {
     const { formData, updateFormField, loading, saveLoading, error, saveError, handleSave } = useSubjectForm(subjectId);

@@ -3,12 +3,24 @@ import { useEffect, useState } from "react";
 import { CatalogItem } from "@/interfaces/IAcademicCatalog";
 import { AcademicStageKey } from "@/interfaces/IAcademicStage";
 import { getOrgConfig } from "@/lib/orgConfig";
+import { getAcademicModalities } from "@/services/academic-modality.service";
+import { getAcademicPrograms } from "@/services/academic-program.service";
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { getAllCatalogItems } from "@/services/academicCatalog.service";
 
 export interface SelectOption {
     value: string;
     label: string;
+}
+
+// Core programs/modalities, keyed the way course-graph stores them: by key,
+// with the parent's key so forms can filter by the selected stage/program.
+export interface ProgramOption extends SelectOption {
+    stageKey?: string;
+}
+
+export interface ModalityOption extends SelectOption {
+    programKey?: string;
 }
 
 // Used when the core API (academic stages) isn't reachable, so forms and
@@ -29,33 +41,56 @@ const toOptions = (items: CatalogItem[]): SelectOption[] =>
 const settledOr = <T>(result: PromiseSettledResult<T>, fallback: T): T =>
     result.status === "fulfilled" ? result.value : fallback;
 
-// Dropdown options shared by the academic screens: academic stages (core
-// API) plus academies, categories, departments and faculties (course-graph).
+// Dropdown options shared by the academic screens: academic stages, programs
+// and modalities (core API) plus academies, categories, departments and
+// faculties (course-graph).
 export const useAcademicOptions = () => {
     const [stages, setStages] = useState<SelectOption[]>(FALLBACK_STAGES);
     const [academies, setAcademies] = useState<SelectOption[]>([]);
     const [categories, setCategories] = useState<SelectOption[]>([]);
     const [departments, setDepartments] = useState<SelectOption[]>([]);
     const [faculties, setFaculties] = useState<SelectOption[]>([]);
+    const [programs, setPrograms] = useState<ProgramOption[]>([]);
+    const [modalities, setModalities] = useState<ModalityOption[]>([]);
     const [stagesFromCore, setStagesFromCore] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const load = async () => {
             const { schoolId } = getOrgConfig();
-            const [stageRes, academyRes, categoryRes, departmentRes, facultyRes] = await Promise.allSettled([
-                getAcademicStagesByPrecedence(),
-                getAllCatalogItems({ schoolId, catalog: "academies" }),
-                getAllCatalogItems({ schoolId, catalog: "categories" }),
-                getAllCatalogItems({ schoolId, catalog: "departments" }),
-                getAllCatalogItems({ schoolId, catalog: "faculties" }),
-            ]);
+            const [stageRes, programRes, modalityRes, academyRes, categoryRes, departmentRes, facultyRes] =
+                await Promise.allSettled([
+                    getAcademicStagesByPrecedence(),
+                    getAcademicPrograms(),
+                    getAcademicModalities(),
+                    getAllCatalogItems({ schoolId, catalog: "academies" }),
+                    getAllCatalogItems({ schoolId, catalog: "categories" }),
+                    getAllCatalogItems({ schoolId, catalog: "departments" }),
+                    getAllCatalogItems({ schoolId, catalog: "faculties" }),
+                ]);
             if (stageRes.status === "fulfilled" && stageRes.value.length > 0) {
                 setStages(
                     stageRes.value.map((stage) => ({ value: stage.academic_stage_key, label: stage.description })),
                 );
                 setStagesFromCore(true);
             }
+            const stageKeyById = new Map(settledOr(stageRes, []).map((stage) => [stage.id, stage.academic_stage_key]));
+            const programList = settledOr(programRes, []);
+            const programKeyById = new Map(programList.map((program) => [program.id, program.academic_program_key]));
+            setPrograms(
+                programList.map((program) => ({
+                    value: program.academic_program_key,
+                    label: program.description || program.academic_program_key,
+                    stageKey: stageKeyById.get(program.academic_stage_id),
+                })),
+            );
+            setModalities(
+                settledOr(modalityRes, []).map((modality) => ({
+                    value: modality.academic_modality_key,
+                    label: modality.description || modality.academic_modality_key,
+                    programKey: programKeyById.get(modality.academic_program_id),
+                })),
+            );
             setAcademies(toOptions(settledOr(academyRes, [])));
             setCategories(toOptions(settledOr(categoryRes, [])));
             setDepartments(toOptions(settledOr(departmentRes, [])));
@@ -68,7 +103,22 @@ export const useAcademicOptions = () => {
     const stageLabel = (key?: string | null) =>
         key ? (stages.find((stage) => stage.value === key)?.label ?? key) : "—";
 
-    return { stages, stagesFromCore, academies, categories, departments, faculties, stageLabel, loading };
+    const programLabel = (key?: string | null) =>
+        key ? (programs.find((program) => program.value === key)?.label ?? key) : "—";
+
+    return {
+        stages,
+        stagesFromCore,
+        programs,
+        modalities,
+        academies,
+        categories,
+        departments,
+        faculties,
+        stageLabel,
+        programLabel,
+        loading,
+    };
 };
 
 // Keeps a stored value selectable even when it isn't in the loaded options

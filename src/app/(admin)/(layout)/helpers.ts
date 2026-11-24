@@ -94,6 +94,7 @@ export const adminMenuItems: ISidebarMenuItem[] = [
     //     icon: "lucide--graduation-cap",
     //     label: "Catálogos académicos",
     //     children: [
+    //         { id: "apps-academic-curriculums", label: "Planes de estudio", url: "/apps/academic/curriculums" },
     //         { id: "apps-academic-subjects", label: "Materias", url: "/apps/academic/subjects" },
     //         { id: "apps-academic-academies", label: "Academias", url: "/apps/academic/academies" },
     //         { id: "apps-academic-categories", label: "Categorías", url: "/apps/academic/categories" },
