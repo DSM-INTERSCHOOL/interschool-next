@@ -11,11 +11,10 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { SUBJECT_TYPE_OPTIONS } from "../subjects/constants";
 import { AssociationModal } from "./components/AssociationModal";
 import {
-    ASSOCIATION_TYPE_OPTIONS,
     CURRICULUMS_PATH,
-    CURRICULUM_SUBJECT_TYPE_OPTIONS,
     GRADE_ATTRIBUTES,
     RELATION_AGGREGATION_OPTIONS,
     curriculumPath,
@@ -285,11 +284,7 @@ export default function CurriculumDetailPage({ curriculumId }: CurriculumDetailP
                                                                 </div>
                                                                 {relation && (
                                                                     <div className="text-base-content/60 text-xs">
-                                                                        {optionLabel(
-                                                                            ASSOCIATION_TYPE_OPTIONS,
-                                                                            relation.association_type,
-                                                                        )}{" "}
-                                                                        · {relationSummary(relation)}
+                                                                        {relationSummary(relation)}
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -297,7 +292,7 @@ export default function CurriculumDetailPage({ curriculumId }: CurriculumDetailP
                                                     </td>
                                                     <td className="whitespace-nowrap">
                                                         {optionLabel(
-                                                            CURRICULUM_SUBJECT_TYPE_OPTIONS,
+                                                            SUBJECT_TYPE_OPTIONS,
                                                             node.curriculum_subject_type,
                                                         )}
                                                     </td>

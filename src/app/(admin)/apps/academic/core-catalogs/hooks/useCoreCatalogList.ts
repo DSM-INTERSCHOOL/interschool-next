@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { getApiErrorMessage } from "@/lib/apiError";
+import { CoreCatalogRow, deleteCoreCatalogRow, getCoreCatalogRows } from "@/services/coreCatalog.service";
+
+import { CoreCatalogConfig } from "../config";
+import { CoreOptions } from "./useCoreCatalogOptions";
+
+// The text a column shows: the option's label for ids, else the value.
+export const cellText = (
+    row: CoreCatalogRow,
+    field: string,
+    source: keyof CoreOptions | undefined,
+    options: CoreOptions,
+) => {
+    const value = row[field];
+    if (value === null || value === undefined || value === "") return "—";
+    if (!source) return String(value);
+    return options[source].find((option) => option.value === String(value))?.label ?? String(value);
+};
+
+// Core returns the whole catalog: search and pagination happen here.
+export const useCoreCatalogList = (config: CoreCatalogConfig, options: CoreOptions) => {
+    const [rows, setRows] = useState<CoreCatalogRow[]>([]);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
+    const [search, setSearch] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            setRows(await getCoreCatalogRows(config.key));
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Error al cargar los registros"));
+        } finally {
+            setLoading(false);
+        }
+    }, [config.key]);
+
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    // Searches every column, parents by their label.
+    const filtered = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        if (!term) return rows;
+        return rows.filter((row) =>
+            config.columns.some((column) =>
+                cellText(row, column.field, column.source, options).toLowerCase().includes(term),
+            ),
+        );
+    }, [rows, search, config.columns, options]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const items = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+    const changeSearch = (value: string) => {
+        setSearch(value);
+        setPage(1);
+    };
+
+    const changePageSize = (value: number) => {
+        setPageSize(value);
+        setPage(1);
+    };
+
+    const removeItem = async (id: number) => {
+        await deleteCoreCatalogRow(config.key, id);
+        await load();
+    };
+
+    return {
+        items,
+        totalItems: rows.length,
+        search,
+        setSearch: changeSearch,
+        page: currentPage,
+        setPage,
+        pageSize,
+        setPageSize: changePageSize,
+        totalPages,
+        loading,
+        error,
+        removeItem,
+    };
+};

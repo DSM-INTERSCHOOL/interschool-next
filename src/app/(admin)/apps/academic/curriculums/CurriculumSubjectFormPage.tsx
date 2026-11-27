@@ -5,11 +5,8 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 import { CheckboxField, ErrorAlert, FormSection, SelectField, TextField } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
-import {
-    CURRICULUM_SUBJECT_AREA_OPTIONS,
-    CURRICULUM_SUBJECT_TYPE_OPTIONS,
-    SUBJECT_AGGREGATION_OPTIONS,
-} from "./constants";
+import { SUBJECT_TYPE_OPTIONS } from "../subjects/constants";
+import { CURRICULUM_SUBJECT_AREA_OPTIONS, SUBJECT_AGGREGATION_OPTIONS } from "./constants";
 import { CurriculumSubjectFormData, useCurriculumSubjectForm } from "./hooks";
 
 interface CurriculumSubjectFormPageProps {
@@ -93,7 +90,7 @@ export default function CurriculumSubjectFormPage({ curriculumId, subjectId }: C
                         <SelectField
                             label="Tipo"
                             value={formData.curriculum_subject_type}
-                            options={CURRICULUM_SUBJECT_TYPE_OPTIONS}
+                            options={SUBJECT_TYPE_OPTIONS}
                             onChange={field("curriculum_subject_type")}
                             placeholder="Selecciona un tipo"
                         />

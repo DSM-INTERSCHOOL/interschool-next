@@ -6,4 +6,4 @@ export type { TreeRow } from "./useCurriculumDetail";
 export { useCurriculumSubjectForm } from "./useCurriculumSubjectForm";
 export type { CurriculumSubjectFormData } from "./useCurriculumSubjectForm";
 export { useAssociationForm } from "./useAssociationForm";
-export type { AssociationTarget, AttributeState } from "./useAssociationForm";
+export type { AssociationTarget } from "./useAssociationForm";

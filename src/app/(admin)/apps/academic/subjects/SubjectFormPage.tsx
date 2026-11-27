@@ -5,7 +5,7 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 import { SelectField } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
-import { SUBJECT_TYPE_OPTIONS } from "./constants";
+import { CATALOG_SUBJECT_TYPE_OPTIONS } from "./constants";
 import { SubjectFormData, useSubjectForm } from "./hooks";
 
 interface SubjectFormPageProps {
@@ -94,7 +94,7 @@ export default function SubjectFormPage({ subjectId }: SubjectFormPageProps) {
                     <SelectField
                         label="Tipo de materia"
                         value={formData.subject_type}
-                        options={SUBJECT_TYPE_OPTIONS}
+                        options={CATALOG_SUBJECT_TYPE_OPTIONS}
                         onChange={field("subject_type")}
                         placeholder="Selecciona un tipo"
                     />

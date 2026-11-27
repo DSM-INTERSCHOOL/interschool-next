@@ -60,7 +60,7 @@ interface TextFieldProps {
     label: string;
     value: string;
     onChange: (value: string) => void;
-    type?: "text" | "number" | "date";
+    type?: "text" | "number" | "date" | "datetime-local";
     placeholder?: string;
     disabled?: boolean;
     hint?: string;

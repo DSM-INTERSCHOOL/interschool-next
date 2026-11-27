@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AppLink as Link } from "@/components/AppLink";
 import DeleteConfirmationModal from "@/components/DeleteConfirmationModal";
@@ -10,30 +10,39 @@ import { getApiErrorMessage } from "@/lib/apiError";
 
 import { Pagination } from "../components/Pagination";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
-import { subjectTypeLabel } from "./constants";
+import { CATALOG_SUBJECT_TYPE_OPTIONS, subjectTypeLabel } from "./constants";
 import { useSubjects } from "./hooks";
 
 const BASE_PATH = "/apps/academic/subjects";
 
 export default function SubjectsListPage() {
+    const { stages, academies, categories, departments, faculties, stageLabel } = useAcademicOptions();
+    const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         subjects,
+        rows,
+        totalCount,
+        hierarchyError,
         search,
         setSearch,
         clearSearch,
         academicStageId,
         setAcademicStageId,
+        subjectType,
+        setSubjectType,
         page,
         setPage,
         pageSize,
         setPageSize,
         totalPages,
         hasFilters,
+        toggle,
+        expandAll,
+        collapseAll,
         loading,
         error,
         removeSubject,
-    } = useSubjects();
-    const { stages, academies, categories, departments, faculties, stageLabel } = useAcademicOptions();
+    } = useSubjects(stageOrder);
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -56,7 +65,7 @@ export default function SubjectsListPage() {
         }
     };
 
-    const firstLoad = loading && subjects.length === 0 && !hasFilters;
+    const firstLoad = loading && subjects.length === 0;
 
     return (
         <>
@@ -70,7 +79,7 @@ export default function SubjectsListPage() {
                                     <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
                                     <input
                                         type="text"
-                                        placeholder="Buscar por nombre"
+                                        placeholder="Buscar por clave, nombre o etiqueta"
                                         className="grow"
                                         value={search}
                                         onChange={(e) => setSearch(e.target.value)}
@@ -99,6 +108,24 @@ export default function SubjectsListPage() {
                                         </option>
                                     ))}
                                 </select>
+                                <select
+                                    className="select select-sm w-full sm:w-48"
+                                    value={subjectType}
+                                    onChange={(e) => setSubjectType(e.target.value)}
+                                    aria-label="Filtrar por tipo de materia">
+                                    <option value="">Todos los tipos</option>
+                                    {CATALOG_SUBJECT_TYPE_OPTIONS.map((type) => (
+                                        <option key={type.value} value={type.value}>
+                                            {type.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button className="btn btn-ghost btn-sm" onClick={expandAll} title="Expandir todo">
+                                    <span className="iconify lucide--chevrons-up-down size-4"></span>
+                                </button>
+                                <button className="btn btn-ghost btn-sm" onClick={collapseAll} title="Contraer todo">
+                                    <span className="iconify lucide--chevrons-down-up size-4"></span>
+                                </button>
                             </div>
                             <Link href={`${BASE_PATH}/create`} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
@@ -110,6 +137,16 @@ export default function SubjectsListPage() {
                             <div className="alert alert-error mb-4">
                                 <span className="iconify lucide--alert-circle size-6"></span>
                                 <div>{deleteError}</div>
+                            </div>
+                        )}
+
+                        {hierarchyError && (
+                            <div className="alert alert-warning mb-4">
+                                <span className="iconify lucide--alert-triangle size-6"></span>
+                                <div>
+                                    No se pudieron cargar los planes de estudio; las submaterias se muestran sin
+                                    agrupar.
+                                </div>
                             </div>
                         )}
 
@@ -141,7 +178,7 @@ export default function SubjectsListPage() {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {subjects.length === 0 ? (
+                                            {rows.length === 0 ? (
                                                 <tr>
                                                     <td colSpan={10} className="text-base-content/60 py-12 text-center">
                                                         {hasFilters
@@ -150,10 +187,33 @@ export default function SubjectsListPage() {
                                                     </td>
                                                 </tr>
                                             ) : (
-                                                subjects.map((subject) => (
+                                                rows.map(({ subject, depth, childCount, expanded }) => (
                                                     <tr key={subject.subject_id}>
                                                         <td className="font-mono text-sm whitespace-nowrap">
-                                                            {subject.subject_id}
+                                                            <div
+                                                                className="flex items-center gap-1"
+                                                                style={{ paddingLeft: `${depth * 1.5}rem` }}>
+                                                                {childCount > 0 ? (
+                                                                    <button
+                                                                        className="btn btn-ghost btn-xs btn-square"
+                                                                        onClick={() => toggle(subject.subject_id)}
+                                                                        title={expanded ? "Contraer" : "Expandir"}
+                                                                        aria-expanded={expanded}>
+                                                                        <span
+                                                                            className={`iconify size-4 ${expanded ? "lucide--chevron-down" : "lucide--chevron-right"}`}></span>
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="inline-block w-6"></span>
+                                                                )}
+                                                                {subject.subject_id}
+                                                                {childCount > 0 && (
+                                                                    <span
+                                                                        className="badge badge-ghost badge-xs"
+                                                                        title="Submaterias">
+                                                                        {childCount}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </td>
                                                         <td className="min-w-48">{subject.subject_name}</td>
                                                         <td className="whitespace-nowrap">{subject.label || "—"}</td>
@@ -192,6 +252,10 @@ export default function SubjectsListPage() {
                                     </table>
                                 </div>
 
+                                <p className="text-base-content/60 mt-2 text-sm">
+                                    {totalCount} {totalCount === 1 ? "materia" : "materias"} principales · ordenadas por
+                                    nivel y nombre; las submaterias aparecen debajo de su materia.
+                                </p>
                                 <Pagination
                                     page={page}
                                     totalPages={totalPages}

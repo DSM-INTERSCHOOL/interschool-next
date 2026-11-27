@@ -260,3 +260,38 @@ export const getAcademicGroupsByProgramYearAndStage = async (
     throw new Error("Failed to fetch academic groups by program year and stage");
   }
 };
+
+// --- Create / update / delete (core). Errors are not wrapped so the screens
+// can show the API message (group in use, ...).
+
+export interface AcademicGroupCreate {
+  academic_group_key: string;
+  label?: string | null;
+  school_shift?: string | null;
+  academic_stage_id: number;
+  program_year_id?: number | null;
+}
+
+// The key can't be changed: other services refer to groups by key.
+export type AcademicGroupUpdate = Partial<Omit<AcademicGroupCreate, "academic_group_key">>;
+
+export const createAcademicGroup = async (data: AcademicGroupCreate): Promise<IAcademicGroup> => {
+  const { schoolId } = getOrgConfig();
+  const response = await api.post(`/${schoolId}/academic-groups`, data);
+  return response.data;
+};
+
+export const updateAcademicGroup = async (
+  academicGroupId: number,
+  data: AcademicGroupUpdate
+): Promise<IAcademicGroup> => {
+  const { schoolId } = getOrgConfig();
+  const response = await api.patch(`/${schoolId}/academic-groups/${academicGroupId}`, data);
+  return response.data;
+};
+
+// Fails while the group has group or subject enrollments.
+export const deleteAcademicGroup = async (academicGroupId: number): Promise<void> => {
+  const { schoolId } = getOrgConfig();
+  await api.delete(`/${schoolId}/academic-groups/${academicGroupId}`);
+};

@@ -4,7 +4,6 @@ import {
     CurriculumSubjectRead,
     CurriculumSubjectRelationData,
     GradeAttributeKey,
-    RelationshipPayload,
 } from "@/interfaces/ICurriculumSubject";
 import { SubjectRead } from "@/interfaces/ISubject";
 import { getApiErrorMessage } from "@/lib/apiError";
@@ -12,7 +11,18 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { associateChildSubject, updateChildRelationship } from "@/services/curriculumSubject.service";
 import { getSubjects } from "@/services/subject.service";
 
-import { GRADE_ATTRIBUTES } from "../constants";
+import {
+    AttributeState,
+    AttributesState,
+    defaultAttributes,
+    emptyAttributes,
+    fromRelation,
+    siblingWeights,
+    toRelationPayload,
+    validateAttributes,
+    validateWeightTotals,
+} from "../../lib/relationAttributes";
+import { associationTypeFor } from "../constants";
 
 export type AssociationTarget =
     | { mode: "create"; parent: CurriculumSubjectRead }
@@ -22,33 +32,6 @@ export type AssociationTarget =
           child: CurriculumSubjectRead;
           relation: CurriculumSubjectRelationData;
       };
-
-export interface AttributeState {
-    active: boolean;
-    aggregation_type: string;
-    weight: string;
-}
-
-type AttributesState = Record<GradeAttributeKey, AttributeState>;
-
-const emptyAttributes = (): AttributesState =>
-    Object.fromEntries(
-        GRADE_ATTRIBUTES.map(({ key }) => [key, { active: false, aggregation_type: "AVG", weight: "0" }]),
-    ) as AttributesState;
-
-// The API returns the relationship as parallel lists.
-const fromRelation = (relation?: CurriculumSubjectRelationData | null): AttributesState => {
-    const state = emptyAttributes();
-    relation?.grade_attributes.forEach((attribute, i) => {
-        if (!(attribute in state)) return;
-        state[attribute as GradeAttributeKey] = {
-            active: true,
-            aggregation_type: relation.aggregation_types[i] ?? "AVG",
-            weight: String(relation.weights[i] ?? 0),
-        };
-    });
-    return state;
-};
 
 interface Options {
     curriculumId: string;
@@ -62,7 +45,6 @@ export const useAssociationForm = (
     { curriculumId, academicStageId, nodes, onSaved }: Options,
 ) => {
     const [childSubjectId, setChildSubjectId] = useState("");
-    const [associationType, setAssociationType] = useState("SUB_COURSE");
     const [attributes, setAttributes] = useState<AttributesState>(emptyAttributes);
     const [catalogSubjects, setCatalogSubjects] = useState<SubjectRead[]>([]);
     const [catalogLoading, setCatalogLoading] = useState(false);
@@ -75,18 +57,12 @@ export const useAssociationForm = (
         setSaveError(null);
         if (target.mode === "edit") {
             setChildSubjectId(target.child.subject_id);
-            setAssociationType(target.relation.association_type || "SUB_COURSE");
             setAttributes(fromRelation(target.relation));
         } else {
             // New children start with the same settings as their siblings.
             const sibling = target.parent.child_curriculum_subjects?.[0]?.relationship_data;
             setChildSubjectId("");
-            setAssociationType(sibling?.association_type || "SUB_COURSE");
-            setAttributes(
-                sibling
-                    ? fromRelation(sibling)
-                    : { ...emptyAttributes(), mark: { active: true, aggregation_type: "AVG", weight: "0" } },
-            );
+            setAttributes(sibling ? fromRelation(sibling) : defaultAttributes());
         }
     }, [target]);
 
@@ -126,21 +102,37 @@ export const useAssociationForm = (
             }));
     }, [target, nodes, catalogSubjects]);
 
+    // The child's type (in the plan, or in the catalog when it isn't yet) sets
+    // the association type.
+    const associationType = useMemo(() => {
+        if (target?.mode === "edit") return associationTypeFor(target.child.curriculum_subject_type);
+        if (!childSubjectId) return null;
+        const inPlan = nodes.find((node) => node.subject_id === childSubjectId);
+        const inCatalog = catalogSubjects.find((subject) => subject.subject_id === childSubjectId);
+        return associationTypeFor(inPlan?.curriculum_subject_type ?? inCatalog?.subject_type);
+    }, [target, childSubjectId, nodes, catalogSubjects]);
+
     const updateAttribute = (key: GradeAttributeKey, patch: Partial<AttributeState>) =>
         setAttributes((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
 
+    // Weights of the parent's other children (the edited one excluded).
+    const weightsUsed = useMemo(
+        () =>
+            siblingWeights(
+                (target?.parent.child_curriculum_subjects ?? [])
+                    .filter(
+                        (child) =>
+                            target?.mode !== "edit" ||
+                            child.child_curriculum_subject.subject_id !== target.child.subject_id,
+                    )
+                    .map((child) => child.relationship_data),
+            ),
+        [target],
+    );
+
     const validate = (): string | null => {
         if (!childSubjectId) return "Selecciona la sub-materia";
-        if (!associationType) return "Selecciona el tipo de asociación";
-        const active = GRADE_ATTRIBUTES.filter(({ key }) => attributes[key].active);
-        if (active.length === 0) return "Activa al menos un atributo de calificación";
-        for (const { key, label } of active) {
-            const { aggregation_type, weight } = attributes[key];
-            if (!aggregation_type) return `${label}: selecciona el tipo de agregación`;
-            if (aggregation_type === "WEIGHT" && !(Number(weight) > 0))
-                return `${label}: la ponderación debe ser mayor a 0`;
-        }
-        return null;
+        return validateAttributes(attributes) ?? validateWeightTotals(attributes, weightsUsed);
     };
 
     const handleSave = async () => {
@@ -153,19 +145,7 @@ export const useAssociationForm = (
                 setSaveError(validationError);
                 return;
             }
-            const payload: RelationshipPayload = {
-                association_type: associationType,
-                grade_attributes: Object.fromEntries(
-                    GRADE_ATTRIBUTES.filter(({ key }) => attributes[key].active).map(({ key }) => [
-                        key,
-                        {
-                            aggregation_type: attributes[key].aggregation_type,
-                            // Only weighted aggregation uses the weight.
-                            weight: attributes[key].aggregation_type === "WEIGHT" ? attributes[key].weight : "0",
-                        },
-                    ]),
-                ),
-            };
+            const payload = toRelationPayload(associationType ?? associationTypeFor(null), attributes);
             const { schoolId } = getOrgConfig();
             const args = { schoolId, curriculumId, subjectId: target.parent.subject_id, childSubjectId, payload };
             if (target.mode === "edit") await updateChildRelationship(args);
@@ -183,10 +163,9 @@ export const useAssociationForm = (
         setChildSubjectId,
         childOptions,
         catalogLoading,
-        associationType,
-        setAssociationType,
         attributes,
         updateAttribute,
+        weightsUsed,
         saveLoading,
         saveError,
         handleSave,

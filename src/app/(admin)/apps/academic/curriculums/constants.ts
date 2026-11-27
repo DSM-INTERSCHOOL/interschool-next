@@ -14,14 +14,7 @@ export const statusBadgeClass = (status?: string | null) =>
 
 // ---- Curriculum subjects ----------------------------------------------
 
-export const CURRICULUM_SUBJECT_TYPE_OPTIONS: SelectOption[] = [
-    { value: "MATERIA", label: "Materia" },
-    { value: "SUBMATERIA", label: "Submateria" },
-    { value: "BLOQUE", label: "Bloque" },
-    { value: "REGISTRO", label: "Registro" },
-    { value: "HABILIDAD", label: "Habilidad" },
-    { value: "ASPECTO", label: "Aspecto" },
-];
+// The curriculum subject type uses the subject types (subjects/constants).
 
 export const CURRICULUM_SUBJECT_AREA_OPTIONS: SelectOption[] = [
     { value: "CURRICULAR", label: "Curricular" },
@@ -36,11 +29,11 @@ export const SUBJECT_AGGREGATION_OPTIONS: SelectOption[] = [
 
 // ---- Associations (parent → child) -------------------------------------
 
-export const ASSOCIATION_TYPE_OPTIONS: SelectOption[] = [
-    { value: "SUB_COURSE", label: "Sub-curso" },
-    { value: "HABILIDAD", label: "Habilidades" },
-    { value: "ASPECTO", label: "Aspecto" },
-];
+// The association type isn't shown: it follows the child's type, a REGISTRO
+// child hangs as REGISTRO and any other one as SUB_CURSO (course-graph
+// applies the same rule and overrides what's sent). Informative only: grades
+// roll up by the relation's attributes, not by it.
+export const associationTypeFor = (childType?: string | null) => (childType === "REGISTRO" ? "REGISTRO" : "SUB_CURSO");
 
 // How each child grade attribute rolls up into the parent.
 export const RELATION_AGGREGATION_OPTIONS: SelectOption[] = [

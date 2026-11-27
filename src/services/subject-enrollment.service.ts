@@ -55,7 +55,38 @@ export interface GetSubjectEnrollmentsParams {
   subject_ids?: string | string[];
 }
 
+// Body of `PUT /subject-enrollments` with core ids. The core creates (or
+// updates) the enrollment when status is ACTIVA and deletes it otherwise.
+export interface SubjectEnrollmentUpsertById {
+  type: "by_id";
+  campus_id: number;
+  person_id: number;
+  academic_year_id: number;
+  academic_stage_id: number;
+  academic_program_id: number | null;
+  academic_modality_id: number | null;
+  program_year_id: number | null;
+  academic_group_id: number | null;
+  subject_id: string;
+  subject_name: string;
+  curriculum_id: string | null; // null: course added from the subject catalog
+  enrollment_type: string;
+  enrollment_date?: string;
+  status: "ACTIVA" | "BAJA";
+}
+
 export const subjectEnrollmentService = {
+  /**
+   * Create, update or delete (status != ACTIVA) a subject enrollment.
+   * Deleting goes through this route because DELETE by_id fails in the core.
+   */
+  upsert: async (
+    schoolId: string | number | null,
+    payload: SubjectEnrollmentUpsertById
+  ): Promise<void> => {
+    await api.put(`/${schoolId}/subject-enrollments`, payload);
+  },
+
   /**
    * Get subject enrollments (students enrolled by teacher)
    * Returns the students that a teacher teaches

@@ -3,7 +3,7 @@
 import { CurriculumSubjectRead } from "@/interfaces/ICurriculumSubject";
 
 import { ErrorAlert, SelectField } from "../../components/FormFields";
-import { ASSOCIATION_TYPE_OPTIONS, GRADE_ATTRIBUTES, RELATION_AGGREGATION_OPTIONS } from "../constants";
+import { RelationAttributesEditor } from "../../components/RelationAttributesEditor";
 import { AssociationTarget, useAssociationForm } from "../hooks";
 
 interface AssociationModalProps {
@@ -30,10 +30,9 @@ export function AssociationModal({
         setChildSubjectId,
         childOptions,
         catalogLoading,
-        associationType,
-        setAssociationType,
         attributes,
         updateAttribute,
+        weightsUsed,
         saveLoading,
         saveError,
         handleSave,
@@ -78,77 +77,16 @@ export function AssociationModal({
                             hint="Si la materia no está en el plan, se agrega con el grado y área de la materia padre."
                         />
                     )}
-                    <SelectField
-                        label="Tipo de asociación"
-                        value={associationType}
-                        options={ASSOCIATION_TYPE_OPTIONS}
-                        onChange={setAssociationType}
-                        placeholder="Selecciona un tipo"
-                    />
                 </div>
 
                 <h4 className="text-base-content/70 mt-6 mb-2 text-sm font-semibold uppercase">
                     Cómo se agregan las calificaciones
                 </h4>
-                <div className="overflow-x-auto">
-                    <table className="table-sm table w-full">
-                        <thead>
-                            <tr>
-                                <th>Atributo</th>
-                                <th>Agregación</th>
-                                <th className="w-32">Ponderación</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {GRADE_ATTRIBUTES.map(({ key, label }) => {
-                                const attribute = attributes[key];
-                                return (
-                                    <tr key={key}>
-                                        <td>
-                                            <label className="flex cursor-pointer items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    className="checkbox checkbox-primary checkbox-sm"
-                                                    checked={attribute.active}
-                                                    onChange={(e) => updateAttribute(key, { active: e.target.checked })}
-                                                />
-                                                {label}
-                                            </label>
-                                        </td>
-                                        <td>
-                                            <select
-                                                className="select select-bordered select-sm w-full"
-                                                value={attribute.aggregation_type}
-                                                disabled={!attribute.active}
-                                                onChange={(e) =>
-                                                    updateAttribute(key, { aggregation_type: e.target.value })
-                                                }
-                                                aria-label={`Agregación de ${label}`}>
-                                                {RELATION_AGGREGATION_OPTIONS.map((option) => (
-                                                    <option key={option.value} value={option.value}>
-                                                        {option.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td>
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
-                                                className="input input-bordered input-sm w-full"
-                                                value={attribute.weight}
-                                                disabled={!attribute.active || attribute.aggregation_type !== "WEIGHT"}
-                                                onChange={(e) => updateAttribute(key, { weight: e.target.value })}
-                                                aria-label={`Ponderación de ${label}`}
-                                            />
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                <RelationAttributesEditor
+                    attributes={attributes}
+                    onChange={updateAttribute}
+                    weightsUsed={weightsUsed}
+                />
 
                 <div className="modal-action">
                     <button className="btn btn-ghost" onClick={onClose} disabled={saveLoading}>

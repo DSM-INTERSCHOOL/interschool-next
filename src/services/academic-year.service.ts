@@ -39,3 +39,17 @@ export const getActiveAcademicYears = async (): Promise<IAcademicYear[]> => {
   return getAcademicYears({ academic_year: AcademicYearFilter.VIGENTES });
 };
 
+
+/**
+ * Get the school's in-force academic years: the current ones and the upcoming
+ * ones (core date_filter_type=VIGENTES: effective_end_date >= today). Past
+ * years are left out.
+ * @returns Promise<IAcademicYear[]> - Array of academic years
+ */
+export const getVigentAcademicYears = async (): Promise<IAcademicYear[]> => {
+  const { schoolId } = getOrgConfig();
+  const response = await api.get(`/${schoolId}/academic-years`, {
+    params: { date_filter_type: "VIGENTES" },
+  });
+  return response.data;
+};

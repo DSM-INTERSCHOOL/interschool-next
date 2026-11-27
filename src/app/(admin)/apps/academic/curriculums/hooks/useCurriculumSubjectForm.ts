@@ -66,8 +66,8 @@ const EMPTY_FORM: CurriculumSubjectFormData = {
     faculty_id: "",
 };
 
-// Catalog subject types → curriculum subject types (only RECORD differs).
-const fromSubjectType = (type?: string | null) => (type === "RECORD" ? "REGISTRO" : type || "MATERIA");
+// The curriculum subject takes the catalog subject's type.
+const fromSubjectType = (type?: string | null) => type || "MATERIA";
 
 const str = (value?: string | number | null) => (value === null || value === undefined ? "" : String(value));
 const orNull = (value: string) => value.trim() || null;

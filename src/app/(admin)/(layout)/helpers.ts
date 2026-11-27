@@ -94,6 +94,11 @@ export const adminMenuItems: ISidebarMenuItem[] = [
     //     icon: "lucide--graduation-cap",
     //     label: "Catálogos académicos",
     //     children: [
+    //         { id: "apps-academic-grades", label: "Captura de calificaciones", url: "/apps/academic/grades" },
+    //         { id: "apps-academic-groups", label: "Grupos", url: "/apps/academic/groups" },
+    //         { id: "apps-academic-group-enrollments", label: "Inscripción por grupo", url: "/apps/academic/group-enrollments" },
+    //         { id: "apps-academic-enrollments", label: "Inscripción por grupo-materia", url: "/apps/academic/enrollments" },
+    //         { id: "apps-academic-student-enrollments", label: "Inscripción por alumno", url: "/apps/academic/student-enrollments" },
     //         { id: "apps-academic-curriculums", label: "Planes de estudio", url: "/apps/academic/curriculums" },
     //         { id: "apps-academic-subjects", label: "Materias", url: "/apps/academic/subjects" },
     //         { id: "apps-academic-academies", label: "Academias", url: "/apps/academic/academies" },
