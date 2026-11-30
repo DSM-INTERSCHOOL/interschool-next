@@ -54,7 +54,8 @@ const GROUPS: RouteGroup[] = [
     {
         title: "Calificaciones",
         routes: [
-            { label: "Captura de calificaciones", path: `${BASE}/grades` },
+            { label: "Captura de calificaciones (administrador)", path: `${BASE}/grades` },
+            { label: "Mis calificaciones (profesor de la sesión)", path: `${BASE}/my-grades` },
             { label: "Periodos de calificación", path: `${BASE}/terms` },
             { label: "Periodos (2023, SE)", path: `${BASE}/terms?year=2023&stage=SE` },
             { label: "Crear periodo", path: `${BASE}/terms/create` },

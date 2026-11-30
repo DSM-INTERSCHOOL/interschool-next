@@ -43,6 +43,8 @@ interface ChildCourseModalProps {
     onClose: () => void;
     // `close` is false when some subjects failed, so the modal stays open.
     onSaved: (message: string | null, close: boolean) => void;
+    // Only these subject types can be added (e.g. from the grade capture).
+    allowedTypes?: string[];
 }
 
 // Sub-courses usually come from sub-subjects; start there when the stage has them.
@@ -78,6 +80,7 @@ export function ChildCourseModal({
     catalogLoading,
     onClose,
     onSaved,
+    allowedTypes,
 }: ChildCourseModalProps) {
     const [subjectType, setSubjectType] = useState("");
     const [search, setSearch] = useState("");
@@ -175,8 +178,9 @@ export function ChildCourseModal({
                 .filter((type) => !SUBJECT_TYPE_OPTIONS.some((option) => option.value === type))
                 .map((type) => ({ value: type, label: type })),
         ];
-        return siblingTypes.length > 0 ? all.filter((option) => siblingTypes.includes(option.value)) : all;
-    }, [subjects, siblingTypes]);
+        const allowed = allowedTypes ? all.filter((option) => allowedTypes.includes(option.value)) : all;
+        return siblingTypes.length > 0 ? allowed.filter((option) => siblingTypes.includes(option.value)) : allowed;
+    }, [subjects, siblingTypes, allowedTypes]);
 
     useEffect(() => {
         if (target?.mode !== "create") return;

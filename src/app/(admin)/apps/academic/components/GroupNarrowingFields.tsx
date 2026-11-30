@@ -8,21 +8,24 @@ interface GroupNarrowingFieldsProps {
     modalities: SelectOption[];
     programYears: SelectOption[];
     onChange: (field: keyof GroupNarrowing, value: string) => void;
+    // Fewest values a select needs to be shown (default 2: with one it would
+    // not narrow anything; 1 shows every program/modality/grade that exists).
+    minOptions?: number;
 }
 
 // Program, modality and grade selects that narrow a group list. A select is
-// shown only when it has two or more values; with one it would not narrow
-// anything.
+// shown only when it has at least `minOptions` values.
 export function GroupNarrowingFields({
     values,
     programs,
     modalities,
     programYears,
     onChange,
+    minOptions = 2,
 }: GroupNarrowingFieldsProps) {
     return (
         <>
-            {programs.length > 1 && (
+            {programs.length >= minOptions && (
                 <SelectField
                     label="Programa"
                     value={values.programId}
@@ -31,7 +34,7 @@ export function GroupNarrowingFields({
                     placeholder="Todos los programas"
                 />
             )}
-            {modalities.length > 1 && (
+            {modalities.length >= minOptions && (
                 <SelectField
                     label="Modalidad"
                     value={values.modalityId}
@@ -40,7 +43,7 @@ export function GroupNarrowingFields({
                     placeholder="Todas las modalidades"
                 />
             )}
-            {programYears.length > 1 && (
+            {programYears.length >= minOptions && (
                 <SelectField
                     label="Grado"
                     value={values.programYearKey}

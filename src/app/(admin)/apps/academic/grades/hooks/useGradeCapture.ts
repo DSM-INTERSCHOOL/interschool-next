@@ -1,0 +1,404 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { CurriculumRead } from "@/interfaces/ICurriculum";
+import { GradeAttributeKey } from "@/interfaces/ICurriculumSubject";
+import { GradeCreate, GradeSheet } from "@/interfaces/IGrade";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { getOrgConfig } from "@/lib/orgConfig";
+import { getCurriculum } from "@/services/curriculum.service";
+import { deleteGrade, deleteOwnGrades, deleteSubGrades, getGradeSheet, saveGrades } from "@/services/grade.service";
+
+import { GradeFileError, ParsedGradeFile } from "../lib/gradeFile";
+import {
+    ATTRIBUTE_KEYS,
+    CaptureMode,
+    GradeBounds,
+    SheetNode,
+    Values,
+    buildTree,
+    captureMode,
+    checkCell,
+    gradeKey,
+    indexGrades,
+    isEditable,
+    pathTo,
+    toValues,
+} from "../lib/sheet";
+
+// What loading a file did: changed (course, student) pairs, students of the
+// file not in the course, and changed cells that can't be typed in.
+export interface ImportResult {
+    changes: number;
+    unknownStudents: number;
+    ignoredCells: number;
+}
+
+type Edits = Map<string, Partial<Values>>; // gradeKey -> changed attributes
+
+const splitKey = (key: string) => {
+    const [courseId, personId] = key.split("|");
+    return { courseId, personId };
+};
+
+// The capture of a course and everything below it in a term. Changes are
+// kept per course and student while navigating the tree, and saved together;
+// saving recomputes the parent courses up to the root.
+export const useGradeCapture = (courseId: string, termId: string) => {
+    const [sheet, setSheet] = useState<GradeSheet | null>(null);
+    const [currentId, setCurrentId] = useState(courseId);
+    const [edits, setEdits] = useState<Edits>(new Map());
+    const [directOverrides, setDirectOverrides] = useState<Set<string>>(new Set());
+    const [curriculum, setCurriculum] = useState<CurriculumRead | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [savedMessage, setSavedMessage] = useState<string | null>(null);
+    const requestSeq = useRef(0);
+
+    const load = useCallback(
+        async (keepPosition = false) => {
+            const seq = ++requestSeq.current;
+            if (!keepPosition) {
+                setSheet(null);
+                setCurrentId(courseId);
+                setDirectOverrides(new Set());
+            }
+            setEdits(new Map());
+            if (!courseId || !termId) return;
+            try {
+                setLoading(true);
+                setError(null);
+                const data = await getGradeSheet({ schoolId: getOrgConfig().schoolId, courseId, termId });
+                if (seq === requestSeq.current) setSheet(data);
+            } catch (err) {
+                if (seq === requestSeq.current) setError(getApiErrorMessage(err, "Error al cargar las calificaciones"));
+            } finally {
+                if (seq === requestSeq.current) setLoading(false);
+            }
+        },
+        [courseId, termId],
+    );
+
+    useEffect(() => {
+        setSaveError(null);
+        setSavedMessage(null);
+        load();
+    }, [load]);
+
+    const tree = useMemo(() => (sheet ? buildTree(sheet) : null), [sheet]);
+    const grades = useMemo(() => indexGrades(sheet?.grades ?? []), [sheet]);
+    const students = sheet?.students ?? [];
+
+    // The scale comes from the curriculum of the sheet's course.
+    const curriculumId = tree?.root.course.curriculum_id != null ? String(tree.root.course.curriculum_id) : "";
+    useEffect(() => {
+        setCurriculum(null);
+        if (!curriculumId) return;
+        let cancelled = false;
+        getCurriculum({ schoolId: getOrgConfig().schoolId, curriculumId })
+            .then((data) => !cancelled && setCurriculum(data))
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    }, [curriculumId]);
+
+    const bounds = useMemo<GradeBounds | null>(
+        () =>
+            curriculum && curriculum.max_grade > curriculum.min_grade
+                ? { min: curriculum.min_grade, passing: curriculum.min_passed_grade, max: curriculum.max_grade }
+                : null,
+        [curriculum],
+    );
+
+    const modes = useMemo(() => {
+        const result = new Map<string, CaptureMode>();
+        tree?.byId.forEach((node, id) => result.set(id, captureMode(node, grades, directOverrides)));
+        return result;
+    }, [tree, grades, directOverrides]);
+
+    const modeOf = useCallback((node: SheetNode) => modes.get(node.course.course_id) ?? "calculated", [modes]);
+
+    // A course below one graded directly is ignored: grading it would bring
+    // back the calculation of that ancestor.
+    const ignoredBy = useCallback(
+        (node: SheetNode): SheetNode | null => {
+            if (!tree) return null;
+            const ancestors = pathTo(tree, node.course.course_id).slice(0, -1);
+            return (
+                ancestors.find(
+                    (ancestor) =>
+                        modeOf(ancestor) === "direct" && (ancestor.children.length > 0 || ancestor.records.length > 0),
+                ) ?? null
+            );
+        },
+        [tree, modeOf],
+    );
+
+    const current = tree?.byId.get(currentId) ?? tree?.root ?? null;
+    const path = useMemo(() => (tree && current ? pathTo(tree, current.course.course_id) : []), [tree, current]);
+
+    const original = useCallback(
+        (courseId: string, personId: string) => toValues(grades.get(gradeKey(courseId, personId))),
+        [grades],
+    );
+
+    const valueOf = useCallback(
+        (courseId: string, personId: string, attribute: GradeAttributeKey) => {
+            const edit = edits.get(gradeKey(courseId, personId))?.[attribute];
+            return edit ?? original(courseId, personId)[attribute];
+        },
+        [edits, original],
+    );
+
+    const isChanged = useCallback(
+        (courseId: string, personId: string, attribute: GradeAttributeKey) => {
+            const edit = edits.get(gradeKey(courseId, personId))?.[attribute];
+            return edit !== undefined && edit.trim() !== original(courseId, personId)[attribute];
+        },
+        [edits, original],
+    );
+
+    const setValue = (courseId: string, personId: string, attribute: GradeAttributeKey, value: string) => {
+        setSavedMessage(null);
+        setEdits((prev) => {
+            const next = new Map(prev);
+            const key = gradeKey(courseId, personId);
+            next.set(key, { ...next.get(key), [attribute]: value });
+            return next;
+        });
+    };
+
+    // Changed (course, student) pairs.
+    const dirtyKeys = useMemo(
+        () =>
+            [...edits.keys()].filter((key) => {
+                const { courseId, personId } = splitKey(key);
+                return ATTRIBUTE_KEYS.some((attribute) => isChanged(courseId, personId, attribute));
+            }),
+        [edits, isChanged],
+    );
+
+    const dirtyCourses = useMemo(() => new Set(dirtyKeys.map((key) => splitKey(key).courseId)), [dirtyKeys]);
+
+    const errorCount = useMemo(
+        () =>
+            dirtyKeys.reduce((count, key) => {
+                const { courseId, personId } = splitKey(key);
+                return (
+                    count +
+                    ATTRIBUTE_KEYS.filter(
+                        (attribute) =>
+                            checkCell(attribute, valueOf(courseId, personId, attribute), bounds)?.level === "error",
+                    ).length
+                );
+            }, 0),
+        [dirtyKeys, valueOf, bounds],
+    );
+
+    const discardChanges = () => setEdits(new Map());
+
+    // Loads a file exported from this capture as unsaved changes (only the
+    // cells that differ and can be typed in now), and goes to its course.
+    const applyFile = (file: ParsedGradeFile): ImportResult => {
+        if (!tree || !sheet) throw new GradeFileError("La captura no está cargada.");
+        if (file.termId !== termId || file.courseId !== sheet.course_id)
+            throw new GradeFileError(
+                `El archivo es de otro curso o periodo (${file.courseId}, periodo ${file.termId}). ` +
+                    "Selecciona ese curso y periodo, o exporta el archivo de esta captura.",
+            );
+        const enrolled = new Set(students.map((student) => student.person_id));
+        const unknown = new Set<string>();
+        const changed = new Set<string>();
+        const next: Edits = new Map(edits);
+        let ignored = 0;
+        file.cells.forEach(({ courseId, personId, attribute, value }) => {
+            if (!enrolled.has(personId)) {
+                unknown.add(personId);
+                return;
+            }
+            const node = tree.byId.get(courseId);
+            if (!node) return;
+            if (value === valueOf(courseId, personId, attribute).trim()) return;
+            if (ignoredBy(node) || !isEditable(modeOf(node))) {
+                ignored++;
+                return;
+            }
+            const key = gradeKey(courseId, personId);
+            next.set(key, { ...next.get(key), [attribute]: value });
+            changed.add(key);
+        });
+        setEdits(next);
+        setSavedMessage(null);
+        setSaveError(null);
+        if (tree.byId.has(file.currentCourseId)) setCurrentId(file.currentCourseId);
+        return {
+            changes: changed.size,
+            unknownStudents: unknown.size + file.unknownRows,
+            ignoredCells: ignored,
+        };
+    };
+
+    const handleSave = async () => {
+        if (!tree || dirtyKeys.length === 0) return;
+        if (errorCount > 0) {
+            setSaveError("Corrige las calificaciones marcadas en rojo antes de guardar");
+            return;
+        }
+        try {
+            setSaving(true);
+            setSaveError(null);
+            setSavedMessage(null);
+            const { schoolId } = getOrgConfig();
+            const byCourse = new Map<string, string[]>();
+            dirtyKeys.forEach((key) => {
+                const { courseId, personId } = splitKey(key);
+                byCourse.set(courseId, [...(byCourse.get(courseId) ?? []), personId]);
+            });
+
+            let saved = 0;
+            let rejected = 0;
+            // One course at a time (deepest first), so each recalculation of a
+            // parent sees the children already saved.
+            const ordered = [...byCourse.entries()].sort(
+                ([a], [b]) => (tree.byId.get(b)?.depth ?? 0) - (tree.byId.get(a)?.depth ?? 0),
+            );
+            for (const [courseId, personIds] of ordered) {
+                const course = tree.byId.get(courseId)!.course;
+                const values = personIds.map((personId) => ({
+                    personId,
+                    // The API replaces the whole grade, so send every attribute.
+                    values: Object.fromEntries(
+                        ATTRIBUTE_KEYS.map((attribute) => [attribute, valueOf(courseId, personId, attribute).trim()]),
+                    ) as Values,
+                }));
+                // Clearing every field of a student removes their grade.
+                const toDelete = values.filter(
+                    ({ personId, values }) =>
+                        ATTRIBUTE_KEYS.every((attribute) => !values[attribute]) &&
+                        grades.has(gradeKey(courseId, personId)),
+                );
+                const toSave = values.filter(({ values }) => ATTRIBUTE_KEYS.some((attribute) => values[attribute]));
+
+                await Promise.all(
+                    toDelete.map(({ personId }) =>
+                        deleteGrade({ schoolId, gradeId: grades.get(gradeKey(courseId, personId))!.grade_id }),
+                    ),
+                );
+                if (toSave.length > 0) {
+                    const payload: GradeCreate[] = toSave.map(({ personId, values }) => ({
+                        school_id: String(schoolId),
+                        academic_year_id: course.academic_year_id,
+                        group_id: course.group_id,
+                        subject_id: course.subject_id,
+                        term_id: termId,
+                        person_id: personId,
+                        course_id: courseId,
+                        ...(Object.fromEntries(
+                            ATTRIBUTE_KEYS.map((attribute) => [attribute, values[attribute] || null]),
+                        ) as Record<GradeAttributeKey, string | null>),
+                    }));
+                    const result = await saveGrades({ schoolId, grades: payload, propagate: true });
+                    const sent = new Set(toSave.map(({ personId }) => personId));
+                    const invalid = result.filter(
+                        (grade) => sent.has(grade.person_id) && grade.status === "invalid",
+                    ).length;
+                    rejected += invalid;
+                    saved += toSave.length - invalid;
+                }
+                saved += toDelete.length;
+            }
+            await load(true);
+            setSavedMessage(
+                rejected > 0
+                    ? `Se guardaron ${saved} calificaciones; ${rejected} no se aceptaron`
+                    : "Calificaciones guardadas",
+            );
+        } catch (err) {
+            setSaveError(getApiErrorMessage(err, "Error al guardar las calificaciones"));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // Grade `node` directly: deletes the term's grades of everything below it.
+    const captureDirectly = async (node: SheetNode) => {
+        const deleted = await deleteSubGrades({
+            schoolId: getOrgConfig().schoolId,
+            courseId: node.course.course_id,
+            termId,
+        });
+        setDirectOverrides((prev) => new Set(prev).add(node.course.course_id));
+        await load(true);
+        setSavedMessage(
+            deleted > 0
+                ? `Se eliminaron ${deleted} calificaciones de los sub-cursos; ya puedes capturar ${node.course.name} directamente`
+                : `Ya puedes capturar ${node.course.name} directamente`,
+        );
+    };
+
+    // The reverse: deletes the term's grades of `node`, so it is calculated
+    // again from its sub-courses (whose grades were deleted, so they start empty).
+    const restoreCalculation = async (node: SheetNode) => {
+        const deleted = await deleteOwnGrades({
+            schoolId: getOrgConfig().schoolId,
+            courseId: node.course.course_id,
+            termId,
+        });
+        setDirectOverrides((prev) => {
+            const next = new Set(prev);
+            next.delete(node.course.course_id);
+            return next;
+        });
+        await load(true);
+        setSavedMessage(
+            `${node.course.name} vuelve a calcularse de sus sub-cursos` +
+                (deleted > 0 ? ` (se eliminaron ${deleted} calificaciones capturadas directamente)` : ""),
+        );
+    };
+
+    // Students of the sheet with a grade in the course (for the tree's progress).
+    const progressOf = useCallback(
+        (node: SheetNode) =>
+            students.filter((student) => {
+                const values = original(node.course.course_id, student.person_id);
+                return ATTRIBUTE_KEYS.some((attribute) => values[attribute]);
+            }).length,
+        [students, original],
+    );
+
+    return {
+        sheet,
+        tree,
+        students,
+        current,
+        path,
+        navigate: setCurrentId,
+        bounds,
+        modeOf,
+        ignoredBy,
+        valueOf,
+        isChanged,
+        setValue,
+        dirtyCount: dirtyKeys.length,
+        dirtyCourses,
+        errorCount,
+        discardChanges,
+        applyFile,
+        handleSave,
+        captureDirectly,
+        restoreCalculation,
+        progressOf,
+        loading,
+        saving,
+        error,
+        saveError,
+        savedMessage,
+        // A success message from an action outside the hook (e.g. sub-courses).
+        showMessage: setSavedMessage,
+        reload: () => load(true),
+    };
+};
+
+export type GradeCapture = ReturnType<typeof useGradeCapture>;

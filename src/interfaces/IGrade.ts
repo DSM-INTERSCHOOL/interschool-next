@@ -33,3 +33,52 @@ export interface GradeCreate extends GradeValues {
     person_id: string;
     course_id: string;
 }
+
+// Grade capture sheet: a course with its whole subtree, the students
+// enrolled in it and the term's grades of every course in the subtree.
+export interface SheetCourse {
+    course_id: string;
+    school_id: string;
+    name: string;
+    subject_id: string;
+    subject_type?: string | null;
+    record_number?: number | string | null;
+    position?: number | null;
+    ordering?: string | null;
+    group_id: string;
+    academic_year_id: string;
+    academic_stage_id: string;
+    curriculum_id?: number | string | null;
+    is_root?: boolean | null;
+    teachers?: { person_id: string; name: string }[];
+}
+
+export interface SheetRelation {
+    parent_id: string;
+    child_id: string;
+    association_type?: string | null;
+    grade_attributes?: GradeAttributeKey[] | null;
+    aggregation_types?: string[] | null;
+    weights?: number[] | null;
+}
+
+export interface SheetStudent {
+    person_id: string;
+    person_name: string;
+}
+
+export interface SheetGrade extends Partial<GradeValues> {
+    grade_id: string;
+    course_id: string;
+    person_id: string;
+    term_id: string;
+}
+
+export interface GradeSheet {
+    course_id: string;
+    term_id: string;
+    courses: SheetCourse[];
+    relations: SheetRelation[];
+    students: SheetStudent[];
+    grades: SheetGrade[];
+}
