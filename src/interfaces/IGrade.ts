@@ -25,6 +25,8 @@ export interface GradeRead extends GradeValues {
 }
 
 export interface GradeCreate extends GradeValues {
+    // The letter or special mark ("A", "NP") captured instead of a number.
+    mark_letter?: string | null;
     school_id: string;
     academic_year_id: string;
     group_id: string;
@@ -32,6 +34,32 @@ export interface GradeCreate extends GradeValues {
     term_id: string;
     person_id: string;
     course_id: string;
+}
+
+// How a course's grades are captured and shown (its GradeConfig).
+export interface LetterScaleEntry {
+    letter: string;
+    value?: number | null; // the number a captured letter stands for
+    min_value?: number | null; // numbers shown as the letter: [min, max)
+    max_value?: number | null;
+}
+
+export interface SpecialMark {
+    code: string; // "NP", "EX"
+    label?: string | null;
+    effect: "ZERO" | "EXCLUDE"; // counts as the lowest grade, or not at all
+}
+
+export interface CourseGradeFormat {
+    grade_config_id?: string | null;
+    applied_types?: string[];
+    capture_format: "NUMERIC" | "LETTER";
+    capture_decimals?: number | null; // with numbers: decimals typed (0: whole; null: any)
+    display_format: "NUMERIC" | "LETTER" | "BOTH";
+    letter_scale: LetterScaleEntry[];
+    special_marks?: SpecialMark[];
+    letters_only: boolean;
+    scale: { min_grade: number; max_grade: number; min_passed_grade: number; source: string } | null;
 }
 
 // Grade capture sheet: a course with its whole subtree, the students
@@ -51,6 +79,7 @@ export interface SheetCourse {
     curriculum_id?: number | string | null;
     is_root?: boolean | null;
     teachers?: { person_id: string; name: string }[];
+    grade_format?: CourseGradeFormat;
 }
 
 export interface SheetRelation {
@@ -72,11 +101,16 @@ export interface SheetGrade extends Partial<GradeValues> {
     course_id: string;
     person_id: string;
     term_id: string;
+    mark_letter?: string | null; // the letter or special mark captured
+    display_letter?: string | null; // the letter its number shows as
+    mark_excluded?: boolean | null; // doesn't count (EXCLUDE, or all below it)
 }
 
 export interface GradeSheet {
     course_id: string;
     term_id: string;
+    // The term is calculated from its sub-terms: nothing is captured in it.
+    term_calculated?: boolean;
     courses: SheetCourse[];
     relations: SheetRelation[];
     students: SheetStudent[];

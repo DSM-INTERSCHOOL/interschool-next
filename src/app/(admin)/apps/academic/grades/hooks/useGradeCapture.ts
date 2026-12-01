@@ -9,6 +9,7 @@ import { getCurriculum } from "@/services/curriculum.service";
 import { deleteGrade, deleteOwnGrades, deleteSubGrades, getGradeSheet, saveGrades } from "@/services/grade.service";
 
 import { GradeFileError, ParsedGradeFile } from "../lib/gradeFile";
+import { MarkFormat, markFormat, markPayload } from "../lib/gradeFormat";
 import {
     ATTRIBUTE_KEYS,
     CaptureMode,
@@ -90,7 +91,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
     const grades = useMemo(() => indexGrades(sheet?.grades ?? []), [sheet]);
     const students = sheet?.students ?? [];
 
-    // The scale comes from the curriculum of the sheet's course.
+    // The curriculum's scale: for courses whose grade format has none.
     const curriculumId = tree?.root.course.curriculum_id != null ? String(tree.root.course.curriculum_id) : "";
     useEffect(() => {
         setCurriculum(null);
@@ -104,12 +105,26 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         };
     }, [curriculumId]);
 
-    const bounds = useMemo<GradeBounds | null>(
+    const curriculumBounds = useMemo<GradeBounds | null>(
         () =>
             curriculum && curriculum.max_grade > curriculum.min_grade
                 ? { min: curriculum.min_grade, passing: curriculum.min_passed_grade, max: curriculum.max_grade }
                 : null,
         [curriculum],
+    );
+
+    // How each course's mark is captured and shown (its grade config).
+    const formats = useMemo(() => {
+        const result = new Map<string, MarkFormat>();
+        sheet?.courses.forEach((course) =>
+            result.set(course.course_id, markFormat(course.grade_format, curriculumBounds)),
+        );
+        return result;
+    }, [sheet, curriculumBounds]);
+
+    const formatOf = useCallback(
+        (courseId: string): MarkFormat => formats.get(courseId) ?? markFormat(undefined, curriculumBounds),
+        [formats, curriculumBounds],
     );
 
     const modes = useMemo(() => {
@@ -137,6 +152,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
     );
 
     const current = tree?.byId.get(currentId) ?? tree?.root ?? null;
+    const bounds = current ? formatOf(current.course.course_id).bounds : curriculumBounds;
     const path = useMemo(() => (tree && current ? pathTo(tree, current.course.course_id) : []), [tree, current]);
 
     const original = useCallback(
@@ -190,11 +206,12 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                     count +
                     ATTRIBUTE_KEYS.filter(
                         (attribute) =>
-                            checkCell(attribute, valueOf(courseId, personId, attribute), bounds)?.level === "error",
+                            checkCell(attribute, valueOf(courseId, personId, attribute), formatOf(courseId))?.level ===
+                            "error",
                     ).length
                 );
             }, 0),
-        [dirtyKeys, valueOf, bounds],
+        [dirtyKeys, valueOf, formatOf],
     );
 
     const discardChanges = () => setEdits(new Map());
@@ -259,6 +276,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
 
             let saved = 0;
             let rejected = 0;
+            const reasons = new Set<string>();
             // One course at a time (deepest first), so each recalculation of a
             // parent sees the children already saved.
             const ordered = [...byCourse.entries()].sort(
@@ -298,12 +316,16 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                         ...(Object.fromEntries(
                             ATTRIBUTE_KEYS.map((attribute) => [attribute, values[attribute] || null]),
                         ) as Record<GradeAttributeKey, string | null>),
+                        // a letter or special mark goes in mark_letter
+                        ...markPayload(values.mark),
                     }));
                     const result = await saveGrades({ schoolId, grades: payload, propagate: true });
                     const sent = new Set(toSave.map(({ personId }) => personId));
-                    const invalid = result.filter(
-                        (grade) => sent.has(grade.person_id) && grade.status === "invalid",
-                    ).length;
+                    const invalidStatuses = result.filter(
+                        (status) => sent.has(status.person_id) && status.status === "invalid",
+                    );
+                    const invalid = invalidStatuses.length;
+                    invalidStatuses.forEach((status) => reasons.add(status.message.replace(/^Grade \S+: /, "")));
                     rejected += invalid;
                     saved += toSave.length - invalid;
                 }
@@ -312,7 +334,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             await load(true);
             setSavedMessage(
                 rejected > 0
-                    ? `Se guardaron ${saved} calificaciones; ${rejected} no se aceptaron`
+                    ? `Se guardaron ${saved} calificaciones; ${rejected} no se aceptaron: ${[...reasons].join("; ")}`
                     : "Calificaciones guardadas",
             );
         } catch (err) {
@@ -358,6 +380,15 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         );
     };
 
+    // The saved mark doesn't count (a special mark EXCLUDE, or every course
+    // below it does), while it isn't changed.
+    const isExcluded = useCallback(
+        (courseId: string, personId: string) =>
+            !!grades.get(gradeKey(courseId, personId))?.mark_excluded &&
+            edits.get(gradeKey(courseId, personId))?.mark === undefined,
+        [grades, edits],
+    );
+
     // Students of the sheet with a grade in the course (for the tree's progress).
     const progressOf = useCallback(
         (node: SheetNode) =>
@@ -375,7 +406,9 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         current,
         path,
         navigate: setCurrentId,
-        bounds,
+        bounds, // of the current course
+        formatOf,
+        isExcluded,
         modeOf,
         ignoredBy,
         valueOf,

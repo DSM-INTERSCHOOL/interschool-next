@@ -27,9 +27,9 @@ export interface XlsxCell {
 }
 
 export interface XlsxValidation {
-    type: "decimal" | "whole";
-    operator: "between" | "greaterThanOrEqual";
-    formula1: number;
+    type: "decimal" | "whole" | "list";
+    operator?: "between" | "greaterThanOrEqual"; // not for a list
+    formula1: number | string; // a list: its values, e.g. '"A,B,C"'
     formula2?: number;
     range: string; // e.g. "D8:D40"
     error: string;
@@ -273,9 +273,9 @@ const sheetXml = (sheet: XlsxSheet) => {
           sheet.validations
               .map(
                   (v) =>
-                      `<dataValidation type="${v.type}" operator="${v.operator}" allowBlank="1" showErrorMessage="1"` +
+                      `<dataValidation type="${v.type}"${v.operator ? ` operator="${v.operator}"` : ""} allowBlank="1" showErrorMessage="1"` +
                       ` errorTitle="Valor no válido" error="${escapeXml(v.error)}" sqref="${v.range}">` +
-                      `<formula1>${v.formula1}</formula1>` +
+                      `<formula1>${escapeXml(String(v.formula1))}</formula1>` +
                       (v.formula2 !== undefined ? `<formula2>${v.formula2}</formula2>` : "") +
                       "</dataValidation>",
               )

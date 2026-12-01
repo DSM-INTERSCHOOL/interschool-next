@@ -1,0 +1,62 @@
+import { GradeConfigCreate, GradeConfigFields, GradeConfigRead } from "@/interfaces/IGradeConfig";
+
+import courseApi from "./courseApi";
+
+interface ServiceArgs {
+    schoolId: string | number | null;
+}
+
+const configsPath = (schoolId: ServiceArgs["schoolId"]) => `/${schoolId}/grade-configs`;
+
+const configPath = (schoolId: ServiceArgs["schoolId"], gradeConfigId: string) =>
+    `${configsPath(schoolId)}/${encodeURIComponent(gradeConfigId)}`;
+
+// Every grade config of the school, optionally of one stage.
+export const getGradeConfigs = async ({
+    schoolId,
+    academicStageId,
+}: ServiceArgs & { academicStageId?: string }): Promise<GradeConfigRead[]> => {
+    const response = await courseApi.get<{ data: GradeConfigRead[] }>(configsPath(schoolId), {
+        params: {
+            filters: academicStageId ? `academic_stage_id:eq:${academicStageId}` : undefined,
+            page: 1,
+            per_page: 1000,
+        },
+        // The API answers 404 when there are none.
+        validateStatus: (status) => (status >= 200 && status < 300) || status === 404,
+    });
+    return response.status === 404 ? [] : response.data.data;
+};
+
+export const getGradeConfig = async ({
+    schoolId,
+    gradeConfigId,
+}: ServiceArgs & { gradeConfigId: string }): Promise<GradeConfigRead> => {
+    const response = await courseApi.get<GradeConfigRead>(configPath(schoolId, gradeConfigId));
+    return response.data;
+};
+
+export const createGradeConfig = async ({
+    schoolId,
+    dto,
+}: ServiceArgs & { dto: GradeConfigCreate }): Promise<GradeConfigRead> => {
+    const response = await courseApi.post<GradeConfigRead>(configsPath(schoolId), dto);
+    return response.data;
+};
+
+// Replaces its settings and effective date (its scope and key don't change).
+export const updateGradeConfig = async ({
+    schoolId,
+    gradeConfigId,
+    dto,
+}: ServiceArgs & { gradeConfigId: string; dto: GradeConfigFields }): Promise<GradeConfigRead> => {
+    const response = await courseApi.patch<GradeConfigRead>(configPath(schoolId, gradeConfigId), dto);
+    return response.data;
+};
+
+export const deleteGradeConfig = async ({
+    schoolId,
+    gradeConfigId,
+}: ServiceArgs & { gradeConfigId: string }): Promise<void> => {
+    await courseApi.delete(configPath(schoolId, gradeConfigId));
+};

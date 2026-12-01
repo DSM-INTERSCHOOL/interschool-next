@@ -60,6 +60,9 @@ const GROUPS: RouteGroup[] = [
             { label: "Periodos (2023, SE)", path: `${BASE}/terms?year=2023&stage=SE` },
             { label: "Crear periodo", path: `${BASE}/terms/create` },
             { label: "Editar periodo (2023 / SE / 1)", path: `${BASE}/terms/1?year=2023&stage=SE` },
+            { label: "Configuración de calificaciones", path: `${BASE}/grade-configs` },
+            { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
+            { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
         ],
     },
     {

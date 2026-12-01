@@ -4,7 +4,8 @@ import { XlsxCell, XlsxSheet, XlsxValidation, cellRef, columnIndex, columnName, 
 
 import { GRADE_COLUMNS } from "../constants";
 import { Column, ColumnGroup } from "./columns";
-import { ATTRIBUTE_KEYS, GradeBounds, SheetNode } from "./sheet";
+import { MarkFormat, allowedMarks, markLegend } from "./gradeFormat";
+import { ATTRIBUTE_KEYS, SheetNode } from "./sheet";
 
 // The Excel file of a grade capture: the same row and columns as the screen
 // (the current course, its leaves and the fields shown), to fill in outside
@@ -42,7 +43,7 @@ export interface GradeFileInput {
     columns: Column[];
     students: SheetStudent[];
     valueOf: (courseId: string, personId: string, attribute: GradeAttributeKey) => string;
-    bounds: GradeBounds | null;
+    formatOf: (courseId: string) => MarkFormat; // how each course's mark is captured
 }
 
 export const gradeFileName = ({ current, termLabel }: Pick<GradeFileInput, "current" | "termLabel">) =>
@@ -52,7 +53,8 @@ export const gradeFileName = ({ current, termLabel }: Pick<GradeFileInput, "curr
         .trim() + ".xlsx";
 
 export const buildGradeFile = (input: GradeFileInput): Blob => {
-    const { current, groups, columns, students, valueOf, bounds, termLabel } = input;
+    const { current, groups, columns, students, valueOf, formatOf, termLabel } = input;
+    const legend = markLegend(formatOf(current.course.course_id));
     const oneGroup = groups.length === 1;
     const teachers = (current.course.teachers ?? []).map((teacher) => teacher.name).join(", ");
 
@@ -63,7 +65,7 @@ export const buildGradeFile = (input: GradeFileInput): Blob => {
                 value: [
                     `Grupo ${current.course.group_id ?? ""}`,
                     `Periodo ${termLabel}`,
-                    bounds ? `Escala ${bounds.min}–${bounds.max}, aprobatoria ${bounds.passing}` : null,
+                    legend || null,
                     teachers || null,
                 ]
                     .filter(Boolean)
@@ -140,14 +142,27 @@ export const buildGradeFile = (input: GradeFileInput): Blob => {
             if (!column.editable) return;
             const col = FIXED_COLUMNS + index;
             const range = `${cellRef(firstDataRow, col)}:${cellRef(firstDataRow + students.length - 1, col)}`;
-            if (column.attribute === "mark" && bounds)
+            const format = formatOf(column.node.course.course_id);
+            const allowed = allowedMarks(format);
+            // Letters: one of the list. Numbers: the scale, unless special
+            // marks ("NP") can be typed too (a cell takes a number or a list,
+            // not both); then they are checked when the file is loaded.
+            if (column.attribute === "mark" && allowed)
                 validations.push({
-                    type: "decimal",
-                    operator: "between",
-                    formula1: bounds.min,
-                    formula2: bounds.max,
+                    type: "list",
+                    formula1: `"${allowed.join(",")}"`,
                     range,
-                    error: `La calificación debe estar entre ${bounds.min} y ${bounds.max}`,
+                    error: `Captura una de: ${allowed.join(", ")}`,
+                });
+            else if (column.attribute === "mark" && format.bounds && format.specials.length === 0)
+                validations.push({
+                    // Whole numbers only: Excel refuses decimals too.
+                    type: format.decimals === 0 ? "whole" : "decimal",
+                    operator: "between",
+                    formula1: format.bounds.min,
+                    formula2: format.bounds.max,
+                    range,
+                    error: `La calificación debe estar entre ${format.bounds.min} y ${format.bounds.max}`,
                 });
             if (column.attribute === "absence")
                 validations.push({

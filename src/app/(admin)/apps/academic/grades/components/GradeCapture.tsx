@@ -10,6 +10,7 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { ErrorAlert } from "../../components/FormFields";
 import { ChildCourseModal } from "../../groups/components/ChildCourseModal";
+import { subjectTypeLabel } from "../../subjects/constants";
 import { DEFAULT_COLUMNS, GRADE_COLUMNS } from "../constants";
 import { GradeCapture as Capture, ImportResult } from "../hooks/useGradeCapture";
 import {
@@ -22,6 +23,7 @@ import {
 } from "../hooks/useSubCourses";
 import { buildColumns, coursesBelow, isLeaf } from "../lib/columns";
 import { GradeFileError, buildGradeFile, gradeFileName, parseGradeFile } from "../lib/gradeFile";
+import { findSpecial, letterOf, markLegend, shownMark } from "../lib/gradeFormat";
 import { SheetNode, checkCell, descendants, formatValue, isFailing, isRecord } from "../lib/sheet";
 import { CourseTreePanel } from "./CourseTreePanel";
 import { FieldPicker } from "./FieldPicker";
@@ -29,7 +31,8 @@ import { FieldPicker } from "./FieldPicker";
 interface GradeCaptureProps {
     capture: Capture;
     termLabel: string;
-    // Set when nothing can be changed (e.g. a teacher in a closed term).
+    // Set when nothing can be changed (e.g. a teacher in a closed term). A
+    // term calculated from its sub-terms is always read-only.
     readOnlyReason?: string | null;
     // Shown (without locking) e.g. to an admin in a closed term.
     notice?: string | null;
@@ -52,14 +55,15 @@ const headerChars = (fieldCount: number) => Math.max(14, fieldCount * 9);
 // right below it are leaves (sub-courses or records with nothing below), the
 // fields of each of them. Courses below that have their own sub-courses are
 // captured by navigating to them.
-export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: GradeCaptureProps) {
+export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason, notice }: GradeCaptureProps) {
     const {
         tree,
         students,
         current,
         path,
         navigate,
-        bounds,
+        formatOf,
+        isExcluded,
         modeOf,
         ignoredBy,
         valueOf,
@@ -122,6 +126,9 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
     const [directLoading, setDirectLoading] = useState(false);
     const [directError, setDirectError] = useState<string | null>(null);
 
+    const readOnlyReason = capture.sheet?.term_calculated
+        ? `El periodo ${termLabel} se calcula de sus sub-periodos: sus calificaciones se actualizan al capturar en ellos. Solo puedes consultar.`
+        : lockedReason;
     const readOnly = !!readOnlyReason;
     const ignoredAncestor = current ? ignoredBy(current) : null;
     const mode = current ? modeOf(current) : "direct";
@@ -138,6 +145,35 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
                 : { groups: [], columns: [] },
         [current, fields, readOnly, ignoredBy, modeOf],
     );
+
+    // How the marks on screen are captured: the current course's and, when
+    // they differ, its columns' (e.g. records graded with letters), by type.
+    const legends = useMemo(() => {
+        if (!current) return [];
+        const nodes = [current, ...columns.filter((c) => c.attribute === "mark").map((c) => c.node)];
+        const byLegend = new Map<string, Set<string>>();
+        new Map(nodes.map((node) => [node.course.course_id, node])).forEach((node) => {
+            const legend = markLegend(formatOf(node.course.course_id));
+            if (!legend) return;
+            const type = isRecord(node.course, node.relation) ? "REGISTRO" : (node.course.subject_type ?? "");
+            byLegend.set(legend, (byLegend.get(legend) ?? new Set()).add(subjectTypeLabel(type) || type));
+        });
+        return [...byLegend.entries()].map(([legend, types]) => ({ legend, types: [...types].join(", ") }));
+    }, [current, columns, formatOf]);
+
+    // Types on screen without grade config in this term (none of the stage,
+    // or none in force when the term opened).
+    const unconfigured = useMemo(() => {
+        if (!current) return [];
+        const nodes = [current, ...columns.filter((c) => c.attribute === "mark").map((c) => c.node)];
+        const types = new Set<string>();
+        nodes.forEach((node) => {
+            if (formatOf(node.course.course_id).configured) return;
+            const type = isRecord(node.course, node.relation) ? "REGISTRO" : (node.course.subject_type ?? "");
+            types.add(subjectTypeLabel(type) || type);
+        });
+        return [...types];
+    }, [current, columns, formatOf]);
 
     // Sub-courses of the capture's types, added and deleted from here.
     const subCourses = useSubCourses(capture);
@@ -164,7 +200,7 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
             columns,
             students,
             valueOf,
-            bounds,
+            formatOf,
         });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -405,14 +441,27 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
                 <div className="mb-3">
                     <p className="text-base-content/70 text-sm">
                         Grupo {current.course.group_id} · Periodo {termLabel}
-                        {bounds && (
-                            <>
-                                {" "}
-                                · Escala {bounds.min}–{bounds.max}, aprobatoria {bounds.passing}
-                            </>
-                        )}
+                        {legends.length === 1 && <> · {legends[0].legend}</>}
                         {teachers.length > 0 && <> · {teachers.map((t) => t.name).join(", ")}</>}
                     </p>
+                    {legends.length > 1 &&
+                        legends.map(({ legend, types }) => (
+                            <p key={legend} className="text-base-content/70 text-sm">
+                                <span className="font-medium">{types}:</span> {legend}
+                            </p>
+                        ))}
+                    {unconfigured.length > 0 && (
+                        <p className="text-warning mt-1 flex items-start gap-1.5 text-sm">
+                            <span className="iconify lucide--alert-triangle mt-0.5 size-4 shrink-0"></span>
+                            <span>
+                                Sin configuración de calificaciones en el periodo {termLabel}
+                                {legends.length > 1 || unconfigured.length > 1 ? ` (${unconfigured.join(", ")})` : ""}:
+                                se usa la escala del plan de estudios y se aceptan decimales sin límite. Revisa que el
+                                nivel tenga una configuración con fecha efectiva igual o anterior a la apertura del
+                                periodo.
+                            </span>
+                        </p>
+                    )}
                 </div>
 
                 {/* How the course is graded, then the tree: where the course is,
@@ -651,8 +700,11 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
                                             {columns.map((column, colIndex) => {
                                                 const courseId = column.node.course.course_id;
                                                 const value = valueOf(courseId, student.person_id, column.attribute);
-                                                const issue = checkCell(column.attribute, value, bounds);
-                                                const failing = !issue && isFailing(column.attribute, value, bounds);
+                                                const format = formatOf(courseId);
+                                                const isMark = column.attribute === "mark";
+                                                const issue = checkCell(column.attribute, value, format);
+                                                const failing = !issue && isFailing(column.attribute, value, format);
+                                                const special = isMark ? findSpecial(format, value) : null;
                                                 const changed = isChanged(
                                                     courseId,
                                                     student.person_id,
@@ -661,23 +713,47 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
                                                 const border =
                                                     column.first && !oneGroup ? "border-base-300 border-l" : "";
                                                 if (!column.editable) {
+                                                    const excluded = isMark && isExcluded(courseId, student.person_id);
                                                     return (
                                                         <td
                                                             key={column.key}
-                                                            className={`text-base-content/60 text-center ${border} ${failing ? "text-error" : ""}`}>
-                                                            {formatValue(value) || "—"}
+                                                            className={`text-base-content/60 text-center ${border} ${failing ? "text-error" : ""}`}
+                                                            title={
+                                                                excluded
+                                                                    ? "No cuenta: sus sub-cursos no cuentan (exentos)"
+                                                                    : (special?.label ?? undefined)
+                                                            }>
+                                                            {excluded ? (
+                                                                <span className="italic">no cuenta</span>
+                                                            ) : isMark && !special && value ? (
+                                                                shownMark(format, formatValue(value))
+                                                            ) : (
+                                                                formatValue(value) || "—"
+                                                            )}
                                                         </td>
                                                     );
                                                 }
+                                                // A number shown as a letter: the letter next to it.
+                                                const letter =
+                                                    isMark && format.capture === "NUMERIC"
+                                                        ? letterOf(format, value)
+                                                        : null;
                                                 return (
-                                                    <td key={column.key} className={`text-center ${border}`}>
+                                                    <td
+                                                        key={column.key}
+                                                        className={`text-center whitespace-nowrap ${border}`}>
                                                         <input
                                                             type="text"
                                                             inputMode={
-                                                                column.attribute === "mark" ||
-                                                                column.attribute === "absence"
-                                                                    ? "decimal"
-                                                                    : "text"
+                                                                column.attribute === "absence" ||
+                                                                (isMark &&
+                                                                    format.capture === "NUMERIC" &&
+                                                                    format.decimals === 0 &&
+                                                                    format.specials.length === 0)
+                                                                    ? "numeric"
+                                                                    : isMark && format.capture === "NUMERIC"
+                                                                      ? "decimal"
+                                                                      : "text"
                                                             }
                                                             className={`input input-sm text-center ${inputWidth(column.attribute)} ${
                                                                 issue?.level === "error"
@@ -700,9 +776,14 @@ export function GradeCapture({ capture, termLabel, readOnlyReason, notice }: Gra
                                                             onFocus={(e) => e.target.select()}
                                                             data-grid-row={rowIndex}
                                                             data-grid-col={colIndex}
-                                                            title={issue?.message ?? column.title}
+                                                            title={issue?.message ?? special?.label ?? column.title}
                                                             aria-label={`${column.title} de ${student.person_name}`}
                                                         />
+                                                        {letter && !issue && (
+                                                            <span className="text-base-content/60 ml-1 text-xs">
+                                                                {letter}
+                                                            </span>
+                                                        )}
                                                     </td>
                                                 );
                                             })}

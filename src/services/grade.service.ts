@@ -23,18 +23,26 @@ export const getCourseGrades = async ({
     return response.data.data;
 };
 
+export interface GradeSaveStatus {
+    person_id: string;
+    status: "valid" | "invalid";
+    message: string;
+}
+
 // Creates or updates the grades (one course and term per call). Returns the
-// course's grades again, with `status`/`message` for each student sent.
-// `propagate` also recomputes the grades of the parent courses, up to the root.
+// status of each grade sent (invalid ones say why). `propagate` also
+// recomputes the grades of the parent courses, up to the root.
 export const saveGrades = async ({
     schoolId,
     grades,
     propagate = false,
-}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<GradeRead[]> => {
-    const response = await courseApi.post<CoursePage<GradeRead>>(`/${schoolId}/grades`, grades, {
-        params: propagate ? { propagate: true } : undefined,
-    });
-    return response.data.data;
+}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<GradeSaveStatus[]> => {
+    const response = await courseApi.post<CoursePage<GradeRead> & { statuses?: GradeSaveStatus[] }>(
+        `/${schoolId}/grades`,
+        grades,
+        { params: propagate ? { propagate: true } : undefined },
+    );
+    return response.data.statuses ?? [];
 };
 
 export const deleteGrade = async ({ schoolId, gradeId }: ServiceArgs & { gradeId: string }): Promise<void> => {

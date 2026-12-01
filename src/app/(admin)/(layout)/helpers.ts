@@ -96,6 +96,7 @@ export const adminMenuItems: ISidebarMenuItem[] = [
     //     children: [
     //         { id: "apps-academic-grades", label: "Captura de calificaciones", url: "/apps/academic/grades" },
     //         { id: "apps-academic-my-grades", label: "Mis calificaciones", url: "/apps/academic/my-grades" },
+    //         { id: "apps-academic-grade-configs", label: "Configuración de calificaciones", url: "/apps/academic/grade-configs" },
     //         { id: "apps-academic-groups", label: "Grupos", url: "/apps/academic/groups" },
     //         { id: "apps-academic-group-enrollments", label: "Inscripción por grupo", url: "/apps/academic/group-enrollments" },
     //         { id: "apps-academic-enrollments", label: "Inscripción por grupo-materia", url: "/apps/academic/enrollments" },

@@ -2,6 +2,9 @@ import { GradeAttributeKey } from "@/interfaces/ICurriculumSubject";
 import { GradeSheet, SheetCourse, SheetGrade, SheetRelation } from "@/interfaces/IGrade";
 
 import { GRADE_COLUMNS } from "../constants";
+import { MarkFormat, checkMark, isFailingMark } from "./gradeFormat";
+
+export type { GradeBounds } from "./gradeFormat";
 
 // The grade capture model: a course tree where records (REGISTRO) are
 // shown as columns of their parent, not as tree nodes.
@@ -102,8 +105,12 @@ export const indexGrades = (grades: SheetGrade[]) => {
     return index;
 };
 
+// The mark cell holds the letter or special mark captured ("A", "NP"), else
+// the number.
 export const toValues = (grade?: SheetGrade): Values =>
-    Object.fromEntries(ATTRIBUTE_KEYS.map((key) => [key, grade?.[key] ?? ""])) as Values;
+    Object.fromEntries(
+        ATTRIBUTE_KEYS.map((key) => [key, (key === "mark" ? grade?.mark_letter || grade?.mark : grade?.[key]) ?? ""]),
+    ) as Values;
 
 // ----------------------------------------------------------- editability
 
@@ -139,32 +146,22 @@ export const isEditable = (mode: CaptureMode) => mode === "direct";
 
 // ------------------------------------------------------------ validation
 
-export interface GradeBounds {
-    min: number;
-    passing: number;
-    max: number;
-}
-
 export type CellIssue = { level: "error" | "warning"; message: string } | null;
 
-const isNumber = (value: string) => value.trim() !== "" && !Number.isNaN(Number(value));
-
-// Mark: within the curriculum's range. Absences: a whole number >= 0.
-export const checkCell = (key: GradeAttributeKey, raw: string, bounds: GradeBounds | null): CellIssue => {
+// Mark: as the course's format says (letters, special marks, its scale).
+// Absences: a whole number >= 0.
+export const checkCell = (key: GradeAttributeKey, raw: string, format: MarkFormat | null): CellIssue => {
     const value = raw.trim();
     if (!value) return null;
-    if (key === "mark" && bounds) {
-        if (!isNumber(value)) return { level: "warning", message: "No es un número" };
-        const mark = Number(value);
-        if (mark < bounds.min || mark > bounds.max)
-            return { level: "error", message: `Debe estar entre ${bounds.min} y ${bounds.max}` };
-    }
+    if (key === "mark" && format) return checkMark(format, value);
     if (key === "absence" && !/^\d+$/.test(value)) return { level: "error", message: "Debe ser un entero ≥ 0" };
     return null;
 };
 
-export const isFailing = (key: GradeAttributeKey, value: string, bounds: GradeBounds | null) =>
-    key === "mark" && !!bounds && isNumber(value) && Number(value) < bounds.passing;
+export const isFailing = (key: GradeAttributeKey, value: string, format: MarkFormat | null) =>
+    key === "mark" && !!format && isFailingMark(format, value);
+
+const isNumber = (value: string) => value.trim() !== "" && !Number.isNaN(Number(value));
 
 // "8.0" -> "8", "8.25" stays: calculated values come as floats.
 export const formatValue = (value: string) => {
