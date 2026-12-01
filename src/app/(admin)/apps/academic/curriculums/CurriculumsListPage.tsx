@@ -112,7 +112,6 @@ export default function CurriculumsListPage() {
                                             <th>Nombre</th>
                                             <th>Nivel</th>
                                             <th>Programa</th>
-                                            <th className="text-center">Calificaciones</th>
                                             <th>Vigencia</th>
                                             <th>Estado</th>
                                             <th className="text-right">Acciones</th>
@@ -121,7 +120,7 @@ export default function CurriculumsListPage() {
                                     <tbody>
                                         {curriculums.length === 0 ? (
                                             <tr>
-                                                <td colSpan={8} className="text-base-content/60 py-12 text-center">
+                                                <td colSpan={7} className="text-base-content/60 py-12 text-center">
                                                     {hasFilters
                                                         ? "No hay planes de estudio que coincidan con la búsqueda"
                                                         : "No hay planes de estudio registrados"}
@@ -145,12 +144,6 @@ export default function CurriculumsListPage() {
                                                     </td>
                                                     <td className="whitespace-nowrap">
                                                         {programLabel(curriculum.academic_program_id)}
-                                                    </td>
-                                                    <td
-                                                        className="text-center whitespace-nowrap"
-                                                        title="Mínima / aprobatoria / máxima">
-                                                        {curriculum.min_grade} / {curriculum.min_passed_grade} /{" "}
-                                                        {curriculum.max_grade}
                                                     </td>
                                                     <td className="whitespace-nowrap">
                                                         {curriculum.effective_date?.slice(0, 10) || "—"}

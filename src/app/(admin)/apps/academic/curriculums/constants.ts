@@ -4,6 +4,9 @@ export const CURRICULUMS_PATH = "/apps/academic/curriculums";
 
 export const curriculumPath = (curriculumId: string) => `${CURRICULUMS_PATH}/${encodeURIComponent(curriculumId)}`;
 
+// Where the curriculum is defined, its grade config included.
+export const curriculumEditPath = (curriculumId: string) => `${curriculumPath(curriculumId)}/edit`;
+
 export const CURRICULUM_STATUS_OPTIONS: SelectOption[] = [
     { value: "ACTIVO", label: "Activo" },
     { value: "INACTIVO", label: "Inactivo" },

@@ -1,4 +1,10 @@
-import { GradeConfigCreate, GradeConfigFields, GradeConfigRead } from "@/interfaces/IGradeConfig";
+import {
+    CourseGradeConfigs,
+    CurriculumGradeConfigs,
+    GradeConfigCreate,
+    GradeConfigFields,
+    GradeConfigRead,
+} from "@/interfaces/IGradeConfig";
 
 import courseApi from "./courseApi";
 
@@ -11,7 +17,9 @@ const configsPath = (schoolId: ServiceArgs["schoolId"]) => `/${schoolId}/grade-c
 const configPath = (schoolId: ServiceArgs["schoolId"], gradeConfigId: string) =>
     `${configsPath(schoolId)}/${encodeURIComponent(gradeConfigId)}`;
 
-// Every grade config of the school, optionally of one stage.
+// The general grade configs of the school (not those of a curriculum or a
+// course),
+// optionally of one stage.
 export const getGradeConfigs = async ({
     schoolId,
     academicStageId,
@@ -25,7 +33,19 @@ export const getGradeConfigs = async ({
         // The API answers 404 when there are none.
         validateStatus: (status) => (status >= 200 && status < 300) || status === 404,
     });
-    return response.status === 404 ? [] : response.data.data;
+    return response.status === 404
+        ? []
+        : response.data.data.filter((config) => !config.curriculum_id && !config.course_id);
+};
+
+export const getCurriculumGradeConfigs = async ({
+    schoolId,
+    curriculumId,
+}: ServiceArgs & { curriculumId: string }): Promise<CurriculumGradeConfigs> => {
+    const response = await courseApi.get<CurriculumGradeConfigs>(
+        `/${schoolId}/curriculums/${encodeURIComponent(curriculumId)}/grade-configs`,
+    );
+    return response.data;
 };
 
 export const getGradeConfig = async ({
@@ -59,4 +79,14 @@ export const deleteGradeConfig = async ({
     gradeConfigId,
 }: ServiceArgs & { gradeConfigId: string }): Promise<void> => {
     await courseApi.delete(configPath(schoolId, gradeConfigId));
+};
+
+export const getCourseGradeConfigs = async ({
+    schoolId,
+    courseId,
+}: ServiceArgs & { courseId: string }): Promise<CourseGradeConfigs> => {
+    const response = await courseApi.get<CourseGradeConfigs>(
+        `/${schoolId}/courses/${encodeURIComponent(courseId)}/grade-configs`,
+    );
+    return response.data;
 };

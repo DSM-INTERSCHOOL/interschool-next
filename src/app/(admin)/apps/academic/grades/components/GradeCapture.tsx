@@ -9,6 +9,7 @@ import { getOrgConfig } from "@/lib/orgConfig";
 
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { ErrorAlert } from "../../components/FormFields";
+import { formatDate } from "../../grade-configs/constants";
 import { ChildCourseModal } from "../../groups/components/ChildCourseModal";
 import { subjectTypeLabel } from "../../subjects/constants";
 import { DEFAULT_COLUMNS, GRADE_COLUMNS } from "../constants";
@@ -23,7 +24,7 @@ import {
 } from "../hooks/useSubCourses";
 import { buildColumns, coursesBelow, isLeaf } from "../lib/columns";
 import { GradeFileError, buildGradeFile, gradeFileName, parseGradeFile } from "../lib/gradeFile";
-import { findSpecial, letterOf, markLegend, shownMark } from "../lib/gradeFormat";
+import { CONFIG_SCOPE_LABELS, ConfigSource, findSpecial, letterOf, markLegend, shownMark } from "../lib/gradeFormat";
 import { SheetNode, checkCell, descendants, formatValue, isFailing, isRecord } from "../lib/sheet";
 import { CourseTreePanel } from "./CourseTreePanel";
 import { FieldPicker } from "./FieldPicker";
@@ -105,6 +106,8 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
     };
     // The tree takes room from the grid: hidden unless asked for (remembered).
     const [showTree, setShowTree] = useState(false);
+    // The summary of the grade config of the marks on screen, on demand.
+    const [showFormat, setShowFormat] = useState(false);
     useEffect(() => {
         try {
             setShowTree(localStorage.getItem(TREE_KEY) === "1");
@@ -151,14 +154,22 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
     const legends = useMemo(() => {
         if (!current) return [];
         const nodes = [current, ...columns.filter((c) => c.attribute === "mark").map((c) => c.node)];
-        const byLegend = new Map<string, Set<string>>();
+        const byLegend = new Map<string, { types: Set<string>; sources: Map<string, ConfigSource> }>();
         new Map(nodes.map((node) => [node.course.course_id, node])).forEach((node) => {
-            const legend = markLegend(formatOf(node.course.course_id));
+            const format = formatOf(node.course.course_id);
+            const legend = markLegend(format);
             if (!legend) return;
             const type = isRecord(node.course, node.relation) ? "REGISTRO" : (node.course.subject_type ?? "");
-            byLegend.set(legend, (byLegend.get(legend) ?? new Set()).add(subjectTypeLabel(type) || type));
+            const entry = byLegend.get(legend) ?? { types: new Set<string>(), sources: new Map() };
+            entry.types.add(subjectTypeLabel(type) || type);
+            if (format.config) entry.sources.set(format.config.id, format.config);
+            byLegend.set(legend, entry);
         });
-        return [...byLegend.entries()].map(([legend, types]) => ({ legend, types: [...types].join(", ") }));
+        return [...byLegend.entries()].map(([legend, { types, sources }]) => ({
+            legend,
+            types: [...types].join(", "),
+            sources: [...sources.values()],
+        }));
     }, [current, columns, formatOf]);
 
     // Types on screen without grade config in this term (none of the stage,
@@ -439,17 +450,52 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
 
                 {/* Course data */}
                 <div className="mb-3">
-                    <p className="text-base-content/70 text-sm">
-                        Grupo {current.course.group_id} · Periodo {termLabel}
-                        {legends.length === 1 && <> · {legends[0].legend}</>}
-                        {teachers.length > 0 && <> · {teachers.map((t) => t.name).join(", ")}</>}
-                    </p>
-                    {legends.length > 1 &&
-                        legends.map(({ legend, types }) => (
-                            <p key={legend} className="text-base-content/70 text-sm">
-                                <span className="font-medium">{types}:</span> {legend}
-                            </p>
-                        ))}
+                    <div className="text-base-content/70 flex flex-wrap items-center gap-x-1 text-sm">
+                        <span>
+                            Grupo {current.course.group_id} · Periodo {termLabel}
+                            {teachers.length > 0 && <> · {teachers.map((t) => t.name).join(", ")}</>}
+                        </span>
+                        {legends.length > 0 && (
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-xs gap-1 font-normal"
+                                onClick={() => setShowFormat((shown) => !shown)}
+                                aria-expanded={showFormat}
+                                title={showFormat ? "Ocultar cómo se califica" : "Ver cómo se califica"}>
+                                <span className="iconify lucide--sliders-horizontal size-3.5"></span>
+                                Cómo se califica
+                                <span
+                                    className={`iconify size-3.5 ${showFormat ? "lucide--chevron-up" : "lucide--chevron-down"}`}></span>
+                            </button>
+                        )}
+                    </div>
+                    {showFormat && legends.length > 0 && (
+                        <div className="bg-base-200/60 rounded-box text-base-content/80 mt-1 space-y-0.5 px-3 py-2 text-sm">
+                            {legends.map(({ legend, types, sources }) => (
+                                <div key={legend}>
+                                    <p>
+                                        {legends.length > 1 && <span className="font-medium">{types}: </span>}
+                                        {legend}
+                                    </p>
+                                    {sources.map((source) => (
+                                        <p
+                                            key={source.id}
+                                            className="text-base-content/60 flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span>Configuración:</span>
+                                            <span
+                                                className={`badge badge-xs badge-soft ${source.scope === "GENERAL" ? "badge-ghost" : "badge-primary"}`}>
+                                                {CONFIG_SCOPE_LABELS[source.scope]}
+                                            </span>
+                                            <span className="font-mono">{source.id}</span>
+                                            {source.effectiveDate && (
+                                                <span>desde {formatDate(source.effectiveDate)}</span>
+                                            )}
+                                        </p>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {unconfigured.length > 0 && (
                         <p className="text-warning mt-1 flex items-start gap-1.5 text-sm">
                             <span className="iconify lucide--alert-triangle mt-0.5 size-4 shrink-0"></span>

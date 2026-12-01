@@ -58,6 +58,19 @@ export const enrollInCourse = async ({
     );
 };
 
+// Enrolls the students of a course in its sub-courses (every level) where
+// they are missing, e.g. those added after they were enrolled. Returns how
+// many enrollments were made.
+export const completeCourseEnrollments = async ({
+    schoolId,
+    courseId,
+}: ServiceArgs & { courseId: string }): Promise<number> => {
+    const response = await courseApi.post<{ enrolled: number }>(
+        `/${schoolId}/courses/${encodeURIComponent(courseId)}/enrollments/complete`,
+    );
+    return response.data.enrolled;
+};
+
 // Assigns a teacher to a course of the group: an enrollment with role TEACHER.
 // With `includeSubCourses` it also covers the sub-courses, except records
 // (course-graph rejects a record). Assigning again changes nothing.

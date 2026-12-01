@@ -52,6 +52,10 @@ export interface SpecialMark {
 
 export interface CourseGradeFormat {
     grade_config_id?: string | null;
+    // where the config comes from: the course's own, its curriculum's or a
+    // general one; and from when it applies
+    grade_config_scope?: "COURSE" | "CURRICULUM" | "GENERAL" | null;
+    grade_config_effective_date?: string | null;
     applied_types?: string[];
     capture_format: "NUMERIC" | "LETTER";
     capture_decimals?: number | null; // with numbers: decimals typed (0: whole; null: any)

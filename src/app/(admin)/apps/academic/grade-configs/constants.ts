@@ -1,6 +1,6 @@
 import { SelectOption } from "../hooks/useAcademicOptions";
 import { SUBJECT_TYPE_OPTIONS } from "../subjects/constants";
-import { TERM_SCOPE_OPTIONS } from "../terms/constants";
+import { TERM_TYPE_OPTIONS, isCalculatedType } from "../terms/constants";
 
 export const GRADE_CONFIGS_PATH = "/apps/academic/grade-configs";
 
@@ -24,6 +24,7 @@ export const DISPLAY_OPTIONS: SelectOption[] = [
 export const AVERAGE_MODE_OPTIONS: SelectOption[] = [
     { value: "TOTAL", label: "Total: entre todos los sub-periodos" },
     { value: "INCREMENTAL", label: "Incremental: entre los ya calificados" },
+    { value: "COMPLETE", label: "Completo: cuando todos tienen calificación" },
 ];
 
 export const SPECIAL_EFFECT_OPTIONS: SelectOption[] = [
@@ -33,8 +34,9 @@ export const SPECIAL_EFFECT_OPTIONS: SelectOption[] = [
 
 export const COURSE_TYPE_OPTIONS = SUBJECT_TYPE_OPTIONS;
 
-// The calculated terms (a term's own grades aren't calculated).
-export const TERM_RULE_TYPE_OPTIONS = TERM_SCOPE_OPTIONS.filter((option) => option.value !== "PERIODO");
+// The types of calculated terms (result and final): a captured term's grades
+// aren't calculated.
+export const TERM_RULE_TYPE_OPTIONS = TERM_TYPE_OPTIONS.filter((option) => isCalculatedType(option.value));
 
 export const labelOf = (options: SelectOption[], value?: string | null) =>
     value ? (options.find((option) => option.value === value)?.label ?? value) : "—";
@@ -48,9 +50,19 @@ const query = (params: Record<string, string | undefined>) => {
 
 export const gradeConfigsListPath = (stage?: string) => `${GRADE_CONFIGS_PATH}${query({ stage })}`;
 
-// `from`: a config whose settings the new one starts with (a new version).
-export const gradeConfigCreatePath = (stage?: string, from?: string) =>
-    `${GRADE_CONFIGS_PATH}/create${query({ stage, from })}`;
+// `from`: a config whose settings the new one starts with (a new version, or
+// the copy of the inherited config for a curriculum or course).
+// `curriculum` / `course`: a curriculum's / root course's config.
+export const gradeConfigCreatePath = (options: {
+    stage?: string;
+    from?: string;
+    curriculum?: string;
+    course?: string;
+}) => `${GRADE_CONFIGS_PATH}/create${query(options)}`;
+
+// The grade config of a root course (a subject of a group in a year).
+export const courseGradeConfigPath = (courseId: string) =>
+    `${GRADE_CONFIGS_PATH}/course/${encodeURIComponent(courseId)}`;
 
 export const gradeConfigEditPath = (gradeConfigId: string) =>
     `${GRADE_CONFIGS_PATH}/${encodeURIComponent(gradeConfigId)}`;

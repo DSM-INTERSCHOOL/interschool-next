@@ -176,14 +176,7 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                                             {stageLabel(term.academic_stage_id)}
                                                         </td>
                                                         <td className="font-mono text-sm">{term.term_id}</td>
-                                                        <td className="min-w-32">
-                                                            {term.description || "—"}
-                                                            {term.is_final && (
-                                                                <span className="badge badge-info badge-soft badge-xs ml-2">
-                                                                    Final
-                                                                </span>
-                                                            )}
-                                                        </td>
+                                                        <td className="min-w-32">{term.description || "—"}</td>
                                                         <td className="whitespace-nowrap">
                                                             {programLabel(term.academic_program_id)}
                                                         </td>

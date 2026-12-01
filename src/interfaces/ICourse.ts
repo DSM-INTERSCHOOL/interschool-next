@@ -58,7 +58,7 @@ export interface CourseCreate {
     category_id?: string | null;
     faculty_id?: string | null;
     position?: number | null;
-    curriculum_id?: number | null;
+    curriculum_id?: number | string | null;
 }
 
 export interface CourseUpdate {

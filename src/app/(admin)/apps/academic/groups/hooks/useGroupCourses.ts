@@ -21,8 +21,25 @@ export interface CourseRow {
 const byPosition = (a: CourseTreeNode, b: CourseTreeNode) =>
     (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name, "es");
 
+// A record's number (its own, or the "-R2" of its id); null for other courses.
+const recordNumberOf = (course: CourseTreeNode) => {
+    if (course.record_number != null) return course.record_number;
+    const match = /-R(\d+)$/.exec(course.course_id);
+    return match ? Number(match[1]) : null;
+};
+
+// Sub-courses: records by their number (R1, R2…), the others by position and
+// name.
+const byRecordThenPosition = (a: CourseTreeNode, b: CourseTreeNode) => {
+    const recordA = recordNumberOf(a);
+    const recordB = recordNumberOf(b);
+    if (recordA != null && recordB != null && recordA !== recordB) return recordA - recordB;
+    if ((recordA == null) !== (recordB == null)) return recordA == null ? -1 : 1;
+    return byPosition(a, b) || a.course_id.localeCompare(b.course_id, "es", { numeric: true });
+};
+
 const childrenOf = (course: CourseTreeNode) =>
-    [...(course.child_courses ?? [])].sort((a, b) => byPosition(a.child_course, b.child_course));
+    [...(course.child_courses ?? [])].sort((a, b) => byRecordThenPosition(a.child_course, b.child_course));
 
 // Courses of a group in an academic year (course-graph), as a tree. The group
 // itself and the academic years come from the core.

@@ -126,7 +126,7 @@ export default function CurriculumDetailPage({ curriculumId }: CurriculumDetailP
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
                         <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="grid grow grid-cols-2 gap-x-8 gap-y-3 text-sm md:grid-cols-3 lg:grid-cols-6">
+                            <div className="grid grow grid-cols-2 gap-x-8 gap-y-3 text-sm md:grid-cols-3 lg:grid-cols-5">
                                 <div>
                                     <div className="text-base-content/60 text-xs">Clave</div>
                                     <div className="font-mono">{curriculum.curriculum_id}</div>
@@ -138,12 +138,6 @@ export default function CurriculumDetailPage({ curriculumId }: CurriculumDetailP
                                 <div>
                                     <div className="text-base-content/60 text-xs">Programa</div>
                                     <div>{programLabel(curriculum.academic_program_id)}</div>
-                                </div>
-                                <div>
-                                    <div className="text-base-content/60 text-xs">Calificaciones</div>
-                                    <div title="Mínima / aprobatoria / máxima">
-                                        {curriculum.min_grade} / {curriculum.min_passed_grade} / {curriculum.max_grade}
-                                    </div>
                                 </div>
                                 <div>
                                     <div className="text-base-content/60 text-xs">Vigencia</div>

@@ -14,6 +14,7 @@ import { getAllCurriculumSubjects } from "@/services/curriculumSubject.service";
 
 import { CheckboxField, SelectField } from "../../components/FormFields";
 import { associationTypeFor } from "../../curriculums/constants";
+import { courseCurriculumId } from "../../lib/curriculumKey";
 import { defaultAttributes, fromRelation, toRelationPayload, validateAttributes } from "../../lib/relationAttributes";
 import { SUBJECT_TYPE_OPTIONS, subjectTypeLabel } from "../../subjects/constants";
 import { resolveGroupCurriculum } from "../hooks/useGroupCurriculum";
@@ -274,7 +275,7 @@ export function AddCoursesModal({
             category_id: node.category_id ?? subject?.category_id ?? null,
             faculty_id: node.faculty_id ?? subject?.faculty_id ?? null,
             position,
-            curriculum_id: Number(curriculumId),
+            curriculum_id: courseCurriculumId(curriculumId),
         };
     };
 

@@ -9,7 +9,7 @@ import { LetterScaleEntry, SpecialMark } from "./IGrade";
 export type RoundingOperation = "HALF_UP" | "HALF_DOWN" | "TRUNCATE";
 export type CaptureFormat = "NUMERIC" | "LETTER";
 export type DisplayFormat = "NUMERIC" | "LETTER" | "BOTH";
-export type AverageMode = "TOTAL" | "INCREMENTAL";
+export type AverageMode = "TOTAL" | "INCREMENTAL" | "COMPLETE";
 
 export interface GradeSettings {
     rounding_operation: RoundingOperation;
@@ -43,13 +43,21 @@ export interface GradeConfigFields extends GradeSettings {
     modified_by?: string | null;
 }
 
-// Where it applies: the stage (required); program, modality and program
-// year narrow it (empty: all).
+// Where it applies, one of:
+// - general: the stage; program, modality and program year narrow it
+//   (empty: all);
+// - a curriculum (`curriculum_id`, the rest null): its courses, over the
+//   general configs while one of its versions has started;
+// - a root course (`course_id`: a subject of a group in a year, the rest
+//   null): it and its sub-courses, over its curriculum's and the general
+//   configs while one of its versions has started.
 export interface GradeConfigScope {
-    academic_stage_id: string;
+    academic_stage_id: string | null;
     academic_program_id: string | null;
     academic_modality_id: string | null;
     program_year_id: string | null;
+    curriculum_id: string | null;
+    course_id: string | null;
 }
 
 export interface GradeConfigCreate extends GradeConfigFields, GradeConfigScope {
@@ -63,4 +71,22 @@ export interface GradeConfigRead extends GradeConfigCreate {
     effective_date: string;
     created: string;
     modified: string;
+}
+
+// A curriculum's own configs (none until one is made) and the general one
+// its courses take today without them (null: none).
+export interface CurriculumGradeConfigs {
+    curriculum_id: string;
+    own: GradeConfigRead[];
+    general: GradeConfigRead | null;
+}
+
+// A root course's own configs and the one it takes today without them: its
+// curriculum's when one has started, else the general one.
+export interface CourseGradeConfigs {
+    course_id: string;
+    curriculum_id: string | null;
+    own: GradeConfigRead[];
+    inherited: GradeConfigRead | null;
+    inherited_from: "CURRICULUM" | "GENERAL" | null;
 }

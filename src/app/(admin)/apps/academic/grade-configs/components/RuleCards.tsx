@@ -92,7 +92,7 @@ const RuleShell = ({
 }: {
     title: string;
     summary: string;
-    onRemove: () => void;
+    onRemove?: () => void; // without it (in a modal), no remove button
     children: React.ReactNode;
 }) => (
     <div className="border-base-300 rounded-box border p-4">
@@ -101,10 +101,12 @@ const RuleShell = ({
                 <div className="font-medium">{title}</div>
                 <div className="text-base-content/60 text-sm">{summary}</div>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm text-error shrink-0" onClick={onRemove}>
-                <span className="iconify lucide--trash-2 size-4"></span>
-                Quitar regla
-            </button>
+            {onRemove && (
+                <button type="button" className="btn btn-ghost btn-sm text-error shrink-0" onClick={onRemove}>
+                    <span className="iconify lucide--trash-2 size-4"></span>
+                    Quitar regla
+                </button>
+            )}
         </div>
         {children}
     </div>
@@ -121,7 +123,7 @@ interface TypeRuleCardProps {
     general: SettingsForm;
     taken: Set<string>;
     onChange: (rule: TypeRuleForm) => void;
-    onRemove: () => void;
+    onRemove?: () => void;
 }
 
 export const TypeRuleCard = ({ rule, general, taken, onChange, onRemove }: TypeRuleCardProps) => {
@@ -201,11 +203,14 @@ interface TermRuleCardProps {
     general: SettingsForm;
     taken: Set<string>;
     onChange: (rule: TermRuleForm) => void;
-    onRemove: () => void;
+    onRemove?: () => void;
 }
 
 export const describeTermRule = (rule: TermRuleForm) => {
-    const parts = [rule.average_mode === "INCREMENTAL" ? "Promedio incremental" : "Promedio total"];
+    const parts = [
+        { INCREMENTAL: "Promedio incremental", COMPLETE: "Promedio completo" }[rule.average_mode as string] ??
+            "Promedio total",
+    ];
     if (rule.groups.includes("rounding")) parts.push(roundingText(rule.settings));
     if (rule.groups.includes("display")) parts.push(displayText(rule.settings));
     if (rule.groups.includes("letters")) parts.push("letras propias");
@@ -236,11 +241,11 @@ export const TermRuleCard = ({ rule, general, taken, onChange, onRemove }: TermR
             />
             <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
                 <ChoiceField
-                    label="Promedio (AVG) mientras faltan sub-periodos"
+                    label="Promedio y ponderación mientras faltan calificaciones"
                     value={rule.average_mode}
                     options={AVERAGE_MODE_OPTIONS}
                     onChange={(value) => onChange({ ...rule, average_mode: value as TermRuleForm["average_mode"] })}
-                    hint="Total: uno sin calificar cuenta como 0. No aplica a sumas (SUM)."
+                    hint="Total: uno sin calificar cuenta como 0. Incremental: solo los calificados. Completo: sin calificación hasta tener todas."
                 />
             </div>
             <div className="mt-3">
@@ -270,8 +275,8 @@ export const TermRuleCard = ({ rule, general, taken, onChange, onRemove }: TermR
                 </>
             )}
             <p className="text-base-content/60 mt-3 text-xs">
-                El tipo de agregación (AVG, SUM…) y los pesos son los de la relación entre periodos. Sin escala propia:
-                se calcula sobre la escala de cada curso.
+                El tipo de agregación (promedio, suma, ponderación…) y los pesos se definen en el periodo, con sus
+                periodos dependientes. Sin escala propia: se calcula sobre la escala de cada curso.
             </p>
         </RuleShell>
     );

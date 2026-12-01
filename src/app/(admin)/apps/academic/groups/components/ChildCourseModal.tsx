@@ -14,15 +14,18 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { ErrorAlert, SelectField, TextField } from "../../components/FormFields";
 import { RelationAttributesEditor } from "../../components/RelationAttributesEditor";
 import { associationTypeFor } from "../../curriculums/constants";
+import { courseCurriculumId } from "../../lib/curriculumKey";
 import {
     AttributeState,
     AttributesState,
+    attributeWeightTotals,
     defaultAttributes,
     fromRelation,
     siblingWeights,
     toRelationPayload,
     validateAttributes,
     validateWeightTotals,
+    withAggregation,
 } from "../../lib/relationAttributes";
 import { SUBJECT_TYPE_OPTIONS, subjectTypeLabel } from "../../subjects/constants";
 import { GroupCurriculum } from "../hooks";
@@ -97,6 +100,9 @@ export function ChildCourseModal({
     const [pendingSubjects, setPendingSubjects] = useState<SubjectRead[]>([]);
     const [recordCount, setRecordCount] = useState("1");
     const [showAll, setShowAll] = useState(false);
+    // Change how every child of the parent rolls up, not only this one's
+    // weight (the siblings share it).
+    const [changeAll, setChangeAll] = useState(false);
     const personId = useAuthStore((state) => state.personId);
 
     const parent = target?.parent;
@@ -108,6 +114,7 @@ export function ChildCourseModal({
         setError(null);
         setFailures([]);
         setProgress(null);
+        setChangeAll(false);
         if (target.mode === "edit") {
             setAttributes(fromRelation(target.relation));
         } else {
@@ -397,18 +404,42 @@ export function ChildCourseModal({
     const updateAttribute = (key: keyof AttributesState, patch: Partial<AttributeState>) =>
         setAttributes((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
 
-    // Weights of the parent's other children (the edited one excluded).
-    const weightsUsed = useMemo(
+    // The parent's other children (the edited one excluded).
+    const siblings = useMemo(
         () =>
-            siblingWeights(
-                (target?.parent.child_courses ?? [])
-                    .filter(
-                        (child) => target?.mode !== "edit" || child.child_course.course_id !== target.child.course_id,
-                    )
-                    .map((child) => child.relationship_data),
+            (target?.parent.child_courses ?? []).filter(
+                (child) => target?.mode !== "edit" || child.child_course.course_id !== target.child.course_id,
             ),
         [target],
     );
+    // Their weights: as they are, or as they'd be with the new aggregation.
+    const weightsUsed = useMemo(
+        () =>
+            changeAll
+                ? attributeWeightTotals(
+                      siblings.map((child) => withAggregation(fromRelation(child.relationship_data), attributes)),
+                  )
+                : siblingWeights(siblings.map((child) => child.relationship_data)),
+        [siblings, changeAll, attributes],
+    );
+
+    // Before adding children with a new aggregation, the existing ones take
+    // it (each keeps its weights): all at once, through one of them.
+    const changeSiblings = async () => {
+        if (!changeAll || !target || !siblings.length) return;
+        const first = siblings[0];
+        await updateChildCourseRelation({
+            schoolId: getOrgConfig().schoolId,
+            parentCourseId: target.parent.course_id,
+            childCourseId: first.child_course.course_id,
+            payload: toRelationPayload(
+                first.relationship_data.association_type ?? associationTypeFor(first.child_course.subject_type),
+                withAggregation(fromRelation(first.relationship_data), attributes),
+            ),
+            applyToSiblings: true,
+        });
+    };
+
     // Every selected subject gets the same weight.
     const addCount = isRecord ? recordNumbers.length : selected.size;
     const childCount = target?.mode === "create" ? Math.max(1, addCount) : 1;
@@ -440,7 +471,7 @@ export function ChildCourseModal({
         faculty_id: subject.faculty_id ?? null,
         position: parentCourse.position,
         // Only sub-courses taken from the curriculum point to it.
-        curriculum_id: curriculumId != null ? Number(curriculumId) : null,
+        curriculum_id: courseCurriculumId(curriculumId),
     });
 
     const handleSave = async () => {
@@ -465,6 +496,7 @@ export function ChildCourseModal({
                     parentCourseId: target.parent.course_id,
                     childCourseId: target.child.course_id,
                     payload,
+                    applyToSiblings: changeAll,
                 });
                 onSaved(null, true);
             } catch (err) {
@@ -472,6 +504,14 @@ export function ChildCourseModal({
             } finally {
                 setSaving(false);
             }
+            return;
+        }
+
+        try {
+            await changeSiblings();
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Error al cambiar la agregación de los sub-cursos"));
+            setSaving(false);
             return;
         }
 
@@ -617,10 +657,7 @@ export function ChildCourseModal({
     // Every child of a course shares the association type, attributes and
     // aggregation (copied from a sibling when the modal opens): they're fixed
     // whenever there is another child; only weights stay editable.
-    const otherChildren = (target.parent.child_courses ?? []).filter(
-        (child) => !isEdit || child.child_course.course_id !== target.child.course_id,
-    );
-    const locked = otherChildren.length > 0;
+    const locked = siblings.length > 0 && !changeAll;
 
     return (
         <div className="modal modal-open">
@@ -745,7 +782,7 @@ export function ChildCourseModal({
                                 </>
                             )}
                             <p className="text-base-content/60 mt-1 text-xs">
-                                Los alumnos inscritos en el curso padre no se inscriben solos en los nuevos sub-cursos.
+                                Los alumnos inscritos en el curso padre se inscriben también en los nuevos sub-cursos.
                             </p>
                         </>
                     )}
@@ -753,6 +790,28 @@ export function ChildCourseModal({
                     <h4 className="text-base-content/70 mt-6 mb-2 text-sm font-semibold uppercase">
                         Cómo se agregan las calificaciones
                     </h4>
+                    {siblings.length > 0 && (
+                        <label className="mb-3 flex cursor-pointer items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                className="checkbox checkbox-primary checkbox-sm mt-0.5"
+                                checked={changeAll}
+                                disabled={saving}
+                                onChange={(e) => setChangeAll(e.target.checked)}
+                            />
+                            <span>
+                                Cambiar la agregación de todos los sub-cursos de {target.parent.name} (
+                                {siblings.length + (isEdit ? 1 : 0)}
+                                {isEdit ? "" : " y los nuevos"})
+                                <span className="text-base-content/60 block text-xs">
+                                    Atributos y tipo de agregación iguales para todos; cada uno conserva su ponderación
+                                    (si un atributo pasa a ponderado, toma la que indiques aquí). Las calificaciones ya
+                                    calculadas del curso padre se recalculan al volver a guardar alguna calificación de
+                                    sus sub-cursos.
+                                </span>
+                            </span>
+                        </label>
+                    )}
                     <RelationAttributesEditor
                         attributes={attributes}
                         onChange={updateAttribute}

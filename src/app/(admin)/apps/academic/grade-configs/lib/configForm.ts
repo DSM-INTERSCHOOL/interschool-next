@@ -96,6 +96,8 @@ export interface TermRuleForm {
 
 export interface ConfigForm {
     grade_config_id: string;
+    curriculum_id: string; // a curriculum's config (the scope below empty)
+    course_id: string; // a root course's config (the rest of the scope empty)
     academic_stage_id: string;
     academic_program_id: string;
     academic_modality_id: string;
@@ -126,9 +128,11 @@ export const defaultSettings = (): SettingsForm => ({
     special_marks: [],
 });
 
-export const emptyForm = (stage = ""): ConfigForm => ({
+export const emptyForm = (stage = "", curriculum = "", course = ""): ConfigForm => ({
     grade_config_id: "",
-    academic_stage_id: stage,
+    curriculum_id: course ? "" : curriculum,
+    course_id: course,
+    academic_stage_id: curriculum || course ? "" : stage,
     academic_program_id: "",
     academic_modality_id: "",
     program_year_id: "",
@@ -215,7 +219,9 @@ export const fromApi = (config: GradeConfigRead): ConfigForm => {
     });
     return {
         grade_config_id: config.grade_config_id,
-        academic_stage_id: config.academic_stage_id,
+        curriculum_id: config.curriculum_id ?? "",
+        course_id: config.course_id ?? "",
+        academic_stage_id: config.academic_stage_id ?? "",
         academic_program_id: config.academic_program_id ?? "",
         academic_modality_id: config.academic_modality_id ?? "",
         program_year_id: config.program_year_id ?? "",
@@ -290,12 +296,29 @@ const ruleFields = (settings: SettingsForm, groups: Group[]) => {
 
 const orNull = (value: string) => value.trim() || null;
 
-export const scopeTo = (form: ConfigForm): GradeConfigScope => ({
-    academic_stage_id: form.academic_stage_id,
-    academic_program_id: orNull(form.academic_program_id),
-    academic_modality_id: orNull(form.academic_modality_id),
-    program_year_id: orNull(form.program_year_id),
+const onlyScope = (field: "curriculum_id" | "course_id", value: string): GradeConfigScope => ({
+    curriculum_id: null,
+    course_id: null,
+    academic_stage_id: null,
+    academic_program_id: null,
+    academic_modality_id: null,
+    program_year_id: null,
+    [field]: value,
 });
+
+export const scopeTo = (form: ConfigForm): GradeConfigScope =>
+    form.course_id
+        ? onlyScope("course_id", form.course_id)
+        : form.curriculum_id
+          ? onlyScope("curriculum_id", form.curriculum_id)
+          : {
+                curriculum_id: null,
+                course_id: null,
+                academic_stage_id: form.academic_stage_id,
+                academic_program_id: orNull(form.academic_program_id),
+                academic_modality_id: orNull(form.academic_modality_id),
+                program_year_id: orNull(form.program_year_id),
+            };
 
 export const fieldsTo = (form: ConfigForm): GradeConfigFields => {
     const general = settingsTo(form.general);
@@ -318,15 +341,22 @@ export const fieldsTo = (form: ConfigForm): GradeConfigFields => {
     };
 };
 
-// A key from its scope and date, when none is typed: "PR-PRBASICO-G1-2024-08-01".
+// A key from its scope and date, when none is typed: "PR-PRBASICO-G1-2024-08-01",
+// "PLAN-MKT26-2024-08-01", "CURSO-2026-MKT101-MKT-CAL-2024-08-01" (the
+// course without its school).
 export const suggestedKey = (form: ConfigForm) =>
-    [
-        form.academic_stage_id,
-        form.academic_program_id,
-        form.academic_modality_id,
-        form.program_year_id && `G${form.program_year_id}`,
-        form.effective_date,
-    ]
+    (form.course_id
+        ? ["CURSO", form.course_id.replace(/^[^-]+-/, ""), form.effective_date]
+        : form.curriculum_id
+          ? ["PLAN", form.curriculum_id, form.effective_date]
+          : [
+                form.academic_stage_id,
+                form.academic_program_id,
+                form.academic_modality_id,
+                form.program_year_id && `G${form.program_year_id}`,
+                form.effective_date,
+            ]
+    )
         .filter(Boolean)
         .join("-")
         .replace(/\s+/g, "");
@@ -372,7 +402,7 @@ const checkSettings = (settings: SettingsForm, groups?: Group[]): string | null 
 };
 
 export const checkForm = (form: ConfigForm): string | null => {
-    if (!form.academic_stage_id) return "El nivel académico es requerido";
+    if (!form.course_id && !form.curriculum_id && !form.academic_stage_id) return "El nivel académico es requerido";
     if (!form.effective_date) return "La fecha efectiva es requerida";
     const general = checkSettings(form.general);
     if (general) return general;
@@ -445,7 +475,14 @@ export const describeSettings = (settings: SettingsForm): string => {
 export type ConfigStatus = "CURRENT" | "SCHEDULED" | "REPLACED";
 
 const scopeKey = (config: GradeConfigRead) =>
-    [config.academic_stage_id, config.academic_program_id, config.academic_modality_id, config.program_year_id]
+    [
+        config.course_id,
+        config.curriculum_id,
+        config.academic_stage_id,
+        config.academic_program_id,
+        config.academic_modality_id,
+        config.program_year_id,
+    ]
         .map((value) => value ?? "")
         .join("|");
 
@@ -482,28 +519,48 @@ const NARROWING: ("academic_program_id" | "academic_modality_id" | "program_year
     "program_year_id",
 ];
 
+// The curriculum or course of a curriculum's or course's config: its stage,
+// program and, for a course, year (the terms it reaches) and its other
+// versions.
+export interface PlanScope {
+    academic_stage_id: string;
+    academic_program_id: string | null;
+    academic_year_id?: string | null;
+    configs: GradeConfigRead[];
+}
+
 // Terms of the stage still open for capture (closing today or later) that
 // opened before the config's date and that no other config of the same or a
 // broader scope reaches on that day: their courses have no config (the
 // curriculum's scale, any decimals). A term uses the configs in force when it
-// opens.
+// opens. For a curriculum's or course's config (`plan`), those that no other
+// version of it reaches: they keep the inherited config.
 export const uncoveredTerms = (
     terms: TermRead[],
     configs: GradeConfigRead[],
     form: ConfigForm,
     ownId?: string,
     today = new Date().toISOString().slice(0, 10),
+    plan?: PlanScope | null,
 ): UncoveredTerm[] => {
-    if (!form.academic_stage_id || !form.effective_date) return [];
+    if ((form.curriculum_id || form.course_id) && !plan) return [];
     const scope = scopeTo(form);
-    const others = configs.filter(
+    const stage = plan ? plan.academic_stage_id : form.academic_stage_id;
+    const program = plan ? plan.academic_program_id : scope.academic_program_id;
+    if (!stage || !form.effective_date) return [];
+    const others = (plan ? plan.configs : configs).filter(
         (config) =>
             config.grade_config_id !== ownId &&
-            config.academic_stage_id === form.academic_stage_id &&
-            NARROWING.every((field) => !config[field] || config[field] === scope[field]),
+            (plan ||
+                (config.academic_stage_id === form.academic_stage_id &&
+                    NARROWING.every((field) => !config[field] || config[field] === scope[field]))),
     );
     return terms
-        .filter((term) => term.academic_stage_id === form.academic_stage_id)
+        .filter(
+            (term) =>
+                term.academic_stage_id === stage &&
+                (!plan?.academic_year_id || term.academic_year_id === plan.academic_year_id),
+        )
         .map((term) => ({ term, opens: (term.opening_time ?? "").slice(0, 10) }))
         .filter(
             ({ term, opens }) =>
@@ -511,11 +568,7 @@ export const uncoveredTerms = (
                 opens < form.effective_date &&
                 (term.closing_time ?? "").slice(0, 10) >= today &&
                 // a term of another program isn't of a config of one program
-                !(
-                    scope.academic_program_id &&
-                    term.academic_program_id &&
-                    term.academic_program_id !== scope.academic_program_id
-                ) &&
+                !(program && term.academic_program_id && term.academic_program_id !== program) &&
                 !others.some((config) => (config.effective_date ?? "") <= opens),
         )
         .sort((a, b) => a.opens.localeCompare(b.opens));

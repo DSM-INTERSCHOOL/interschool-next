@@ -9,18 +9,27 @@ export const TERM_STATUS_OPTIONS: SelectOption[] = [
     { value: "CERRADO", label: "Cerrado" },
 ];
 
+// The type of a term. Ordinary terms and sub-terms are captured; result and
+// final terms are calculated from other terms (their dependents), and a grade
+// config's term rules are for them.
+export const RESULT_TERM_TYPE = "RESULTADO";
+export const FINAL_TERM_TYPE = "FINAL";
+export const CALCULATED_TERM_TYPES = [RESULT_TERM_TYPE, FINAL_TERM_TYPE];
+
 export const TERM_TYPE_OPTIONS: SelectOption[] = [
     { value: "ORDINARIO", label: "Ordinario" },
-    { value: "FINAL", label: "Final" },
+    { value: "SUB_PERIODO", label: "Subperiodo" },
+    { value: RESULT_TERM_TYPE, label: "Periodo resultado" },
+    { value: FINAL_TERM_TYPE, label: "Final" },
 ];
 
-// The term levels of the grade rounding config.
-export const TERM_SCOPE_OPTIONS: SelectOption[] = [
-    { value: "PERIODO", label: "Periodo" },
-    { value: "SUB_PERIODO", label: "Subperiodo" },
-    { value: "PROMEDIO_INTERMEDIO", label: "Promedio intermedio" },
-    { value: "PROMEDIO_FINAL", label: "Promedio final" },
-];
+export const isCalculatedType = (type?: string | null) => !!type && CALCULATED_TERM_TYPES.includes(type);
+
+// The types of a term created as a dependent (captured).
+export const CAPTURED_TERM_TYPE_OPTIONS = TERM_TYPE_OPTIONS.filter((option) => !isCalculatedType(option.value));
+
+// Term keys are captured as numbers ("1", "12").
+export const onlyDigits = (value: string) => value.replace(/\D/g, "");
 
 export const optionLabel = (options: SelectOption[], value?: string | null) =>
     value ? (options.find((option) => option.value === value)?.label ?? value) : "—";

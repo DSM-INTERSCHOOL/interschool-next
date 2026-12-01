@@ -26,9 +26,6 @@ export interface CurriculumFormData {
     elective_credits: string;
     required_subjects: string;
     elective_subjects: string;
-    min_grade: string;
-    max_grade: string;
-    min_passed_grade: string;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -50,9 +47,6 @@ const EMPTY_FORM: CurriculumFormData = {
     elective_credits: "",
     required_subjects: "",
     elective_subjects: "",
-    min_grade: "0",
-    max_grade: "10",
-    min_passed_grade: "6",
 };
 
 const str = (value?: string | number | null) => (value === null || value === undefined ? "" : String(value));
@@ -76,16 +70,10 @@ const toForm = (curriculum: CurriculumRead): CurriculumFormData => ({
     elective_credits: str(curriculum.elective_credits),
     required_subjects: str(curriculum.required_subjects),
     elective_subjects: str(curriculum.elective_subjects),
-    min_grade: str(curriculum.min_grade),
-    max_grade: str(curriculum.max_grade),
-    min_passed_grade: str(curriculum.min_passed_grade),
 });
 
 // [field, label for messages, required, integer]
 const NUMBER_FIELDS: [keyof CurriculumFormData, string, boolean, boolean][] = [
-    ["min_grade", "La calificación mínima", true, false],
-    ["max_grade", "La calificación máxima", true, false],
-    ["min_passed_grade", "La calificación aprobatoria", true, false],
     ["required_credits", "Los créditos obligatorios", false, false],
     ["elective_credits", "Los créditos optativos", false, false],
     ["required_subjects", "Las materias obligatorias", false, true],
@@ -149,11 +137,6 @@ export const useCurriculumForm = (curriculumId?: string) => {
             if (Number.isNaN(number) || number < 0) return `${label}: debe ser un número positivo`;
             if (integer && !Number.isInteger(number)) return `${label}: debe ser un número entero`;
         }
-        const min = Number(formData.min_grade);
-        const max = Number(formData.max_grade);
-        const passed = Number(formData.min_passed_grade);
-        if (min > max) return "La calificación mínima no puede ser mayor que la máxima";
-        if (passed < min || passed > max) return "La calificación aprobatoria debe estar entre la mínima y la máxima";
         return null;
     };
 
@@ -186,9 +169,11 @@ export const useCurriculumForm = (curriculumId?: string) => {
                 elective_credits: numOrNull(formData.elective_credits),
                 required_subjects: numOrNull(formData.required_subjects),
                 elective_subjects: numOrNull(formData.elective_subjects),
-                min_grade: Number(formData.min_grade),
-                max_grade: Number(formData.max_grade),
-                min_passed_grade: Number(formData.min_passed_grade),
+                // The scale is the grade configs'; an older curriculum keeps
+                // its own (PATCH overwrites every field).
+                min_grade: original?.min_grade ?? null,
+                max_grade: original?.max_grade ?? null,
+                min_passed_grade: original?.min_passed_grade ?? null,
             };
 
             if (curriculumId) {

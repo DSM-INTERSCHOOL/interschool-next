@@ -66,6 +66,7 @@ interface TextFieldProps {
     hint?: string;
     className?: string;
     step?: string;
+    inputMode?: "numeric" | "decimal" | "text";
 }
 
 export const TextField = ({
@@ -78,11 +79,13 @@ export const TextField = ({
     hint,
     className,
     step,
+    inputMode,
 }: TextFieldProps) => (
     <FieldShell label={label} hint={hint} className={className}>
         <input
             type={type}
             step={step}
+            inputMode={inputMode}
             className="input input-bordered w-full"
             value={value}
             onChange={(e) => onChange(e.target.value)}

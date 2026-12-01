@@ -10,11 +10,13 @@ import { CoreStudentResult } from "@/interfaces/IEnrollment";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { deleteCourse } from "@/services/course.service";
+import { completeCourseEnrollments } from "@/services/enrollment.service";
 
 import { AssignTeacherModal } from "../components/AssignTeacherModal";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { TeacherTag } from "../components/TeacherTag";
+import { courseGradeConfigPath } from "../grade-configs/constants";
 import {
     TeacherRef,
     assignCourseTeacher,
@@ -166,6 +168,44 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
     };
 
     const hasChildren = roots.some((root) => root.child_courses?.length);
+
+    // Sub-courses with fewer students than their subject (added after the
+    // students were enrolled), per subject.
+    const missingByRoot = useMemo(() => {
+        const missing = new Map<string, number>();
+        const descendants = (course: CourseTreeNode): CourseTreeNode[] =>
+            (course.child_courses ?? []).flatMap((child) => [child.child_course, ...descendants(child.child_course)]);
+        roots.forEach((root) => {
+            const students = enrolledCount.get(root.course_id) ?? 0;
+            const short = descendants(root).filter((child) => (enrolledCount.get(child.course_id) ?? 0) < students);
+            if (students > 0 && short.length) missing.set(root.course_id, short.length);
+        });
+        return missing;
+    }, [roots, enrolledCount]);
+    const missingSubCourses = [...missingByRoot.values()].reduce((total, count) => total + count, 0);
+    const [completing, setCompleting] = useState(false);
+
+    const completeEnrollments = async () => {
+        try {
+            setCompleting(true);
+            setActionError(null);
+            setMessage(null);
+            const { schoolId } = getOrgConfig();
+            let enrolled = 0;
+            for (const courseId of missingByRoot.keys())
+                enrolled += await completeCourseEnrollments({ schoolId, courseId });
+            setMessage(
+                enrolled === 1
+                    ? "Se hizo 1 inscripción en sub-cursos"
+                    : `Se hicieron ${enrolled} inscripciones en sub-cursos`,
+            );
+        } catch (err) {
+            setActionError(getApiErrorMessage(err, "Error al completar las inscripciones"));
+        } finally {
+            setCompleting(false);
+            reload();
+        }
+    };
     const totalStudents = Math.max(0, ...roots.map((root) => enrolledCount.get(root.course_id) ?? 0));
 
     if (!coreGroups.loading && !group)
@@ -244,6 +284,30 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                             <div className="alert alert-success mb-4">
                                 <span className="iconify lucide--check-circle size-6"></span>
                                 <div>{message}</div>
+                            </div>
+                        )}
+
+                        {missingSubCourses > 0 && (
+                            <div className="alert alert-warning mb-4">
+                                <span className="iconify lucide--users size-5"></span>
+                                <div className="text-sm">
+                                    {missingSubCourses === 1
+                                        ? "1 sub-curso tiene"
+                                        : `${missingSubCourses} sub-cursos tienen`}{" "}
+                                    menos alumnos que su materia: se agregaron después de inscribirlos. La captura no
+                                    depende de ello, pero puedes inscribir en ellos a los alumnos de su materia.
+                                </div>
+                                <button
+                                    className="btn btn-sm btn-warning"
+                                    onClick={completeEnrollments}
+                                    disabled={completing}>
+                                    {completing ? (
+                                        <span className="loading loading-spinner loading-xs"></span>
+                                    ) : (
+                                        <span className="iconify lucide--user-check size-4"></span>
+                                    )}
+                                    Completar inscripciones
+                                </button>
                             </div>
                         )}
 
@@ -401,6 +465,14 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                                                     }>
                                                                     <span className="iconify lucide--sliders-horizontal size-4"></span>
                                                                 </button>
+                                                            )}
+                                                            {depth === 0 && course.is_root && (
+                                                                <Link
+                                                                    href={courseGradeConfigPath(course.course_id)}
+                                                                    className="btn btn-ghost btn-xs"
+                                                                    title="Configuración de calificaciones">
+                                                                    <span className="iconify lucide--clipboard-check size-4"></span>
+                                                                </Link>
                                                             )}
                                                             <button
                                                                 className="btn btn-ghost btn-xs"

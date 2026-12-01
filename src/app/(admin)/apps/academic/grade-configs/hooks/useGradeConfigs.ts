@@ -42,7 +42,7 @@ export const useGradeConfigs = (stageOrder: string[], initialStage = "") => {
 
     const rows = useMemo(() => {
         const rank = new Map(stageOrder.map((key, i) => [key, i]));
-        const stageRank = (config: GradeConfigRead) => rank.get(config.academic_stage_id) ?? stageOrder.length;
+        const stageRank = (config: GradeConfigRead) => rank.get(config.academic_stage_id ?? "") ?? stageOrder.length;
         const scope = (config: GradeConfigRead) =>
             [config.academic_program_id, config.academic_modality_id, config.program_year_id]
                 .map((value) => value ?? "")
@@ -50,7 +50,7 @@ export const useGradeConfigs = (stageOrder: string[], initialStage = "") => {
         return [...configs].sort(
             (a, b) =>
                 stageRank(a) - stageRank(b) ||
-                a.academic_stage_id.localeCompare(b.academic_stage_id) ||
+                (a.academic_stage_id ?? "").localeCompare(b.academic_stage_id ?? "") ||
                 narrowing(a) - narrowing(b) ||
                 scope(a).localeCompare(scope(b), "es", { numeric: true }) ||
                 (b.effective_date ?? "").localeCompare(a.effective_date ?? ""),

@@ -16,9 +16,11 @@ export interface CurriculumRead {
     elective_credits?: number | null;
     required_subjects?: number | null;
     elective_subjects?: number | null;
-    min_grade: number;
-    max_grade: number;
-    min_passed_grade: number;
+    // The grade scale is set by the grade configs; older curricula keep
+    // theirs, used only when no config applies.
+    min_grade?: number | null;
+    max_grade?: number | null;
+    min_passed_grade?: number | null;
     official_certificate_code?: string | null;
     official_program_id?: string | null;
     status?: string | null;

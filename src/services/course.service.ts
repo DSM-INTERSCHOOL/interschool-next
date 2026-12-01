@@ -8,6 +8,11 @@ interface ServiceArgs {
     schoolId: string | number | null;
 }
 
+export const getCourse = async ({ schoolId, courseId }: ServiceArgs & { courseId: string }): Promise<CourseRead> => {
+    const response = await courseApi.get<CourseRead>(`/${schoolId}/courses/${encodeURIComponent(courseId)}`);
+    return response.data;
+};
+
 // Every course of a group in an academic year (root courses and sub-courses).
 export const getGroupCourses = async ({
     schoolId,
@@ -108,10 +113,18 @@ export const associateChildCourse = async ({
     return response.data;
 };
 
+// `applyToSiblings`: the attributes and aggregations are changed for every
+// child of the parent at once (each keeps its weights).
 export const updateChildCourseRelation = async ({
     payload,
+    applyToSiblings,
     ...args
-}: ChildCourseArgs & { payload: RelationshipPayload }): Promise<CurriculumSubjectRelationData> => {
-    const response = await courseApi.patch<CurriculumSubjectRelationData>(childCoursePath(args), payload);
+}: ChildCourseArgs & {
+    payload: RelationshipPayload;
+    applyToSiblings?: boolean;
+}): Promise<CurriculumSubjectRelationData> => {
+    const response = await courseApi.patch<CurriculumSubjectRelationData>(childCoursePath(args), payload, {
+        params: applyToSiblings ? { apply_to_siblings: true } : undefined,
+    });
     return response.data;
 };

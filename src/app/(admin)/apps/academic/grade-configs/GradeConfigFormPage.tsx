@@ -9,6 +9,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField, TextField } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { TermRuleCard, TypeRuleCard, describeTermRule } from "./components/RuleCards";
+import { RuleModal } from "./components/RuleModal";
 import {
     FormatFields,
     LetterScaleEditor,
@@ -17,8 +18,8 @@ import {
     SpecialMarksEditor,
 } from "./components/SettingsFields";
 import { UncoveredTermsAlert } from "./components/UncoveredTermsAlert";
-import { COURSE_TYPE_OPTIONS, TERM_RULE_TYPE_OPTIONS, formatDate, gradeConfigsListPath } from "./constants";
-import { useGradeConfigForm } from "./hooks/useGradeConfigForm";
+import { COURSE_TYPE_OPTIONS, TERM_RULE_TYPE_OPTIONS, formatDate, labelOf } from "./constants";
+import { configReturnPath, useGradeConfigForm } from "./hooks/useGradeConfigForm";
 import { useStageCoverage } from "./hooks/useStageCoverage";
 import {
     ConfigForm,
@@ -38,7 +39,9 @@ import {
 interface GradeConfigFormPageProps {
     gradeConfigId?: string;
     initialStage?: string;
-    fromId?: string; // create a new version of this config
+    fromId?: string; // create a new version of this config (or copy it for a curriculum)
+    curriculumId?: string; // create a config of this curriculum
+    courseId?: string; // create a config of this root course
 }
 
 const Card = ({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) => (
@@ -55,22 +58,49 @@ const SubHeading = ({ children }: { children: string }) => (
     <h4 className="text-base-content/70 mt-5 mb-1 text-xs font-semibold uppercase first:mt-0">{children}</h4>
 );
 
+type EditingRule =
+    | { kind: "type"; type: string; isNew: boolean; rule: TypeRuleForm }
+    | { kind: "term"; type: string; isNew: boolean; rule: TermRuleForm };
+
 // Types not in another rule than `own`.
 const takenTypes = <R extends { id: number }>(rules: R[], own: R, typesOf: (rule: R) => string[]) =>
     new Set(rules.filter((rule) => rule.id !== own.id).flatMap(typesOf));
 
-export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromId }: GradeConfigFormPageProps) {
-    const { form, setForm, setField, isEdit, isNewVersion, loading, saveLoading, error, saveError, handleSave } =
-        useGradeConfigForm(gradeConfigId, initialStage, fromId);
-    const { stages, programs, modalities } = useAcademicOptions();
-    const coverage = useStageCoverage(form.academic_stage_id);
+export default function GradeConfigFormPage({
+    gradeConfigId,
+    initialStage,
+    fromId,
+    curriculumId,
+    courseId,
+}: GradeConfigFormPageProps) {
+    const {
+        form,
+        setForm,
+        setField,
+        isEdit,
+        isNewVersion,
+        copiedFrom,
+        loading,
+        saveLoading,
+        error,
+        saveError,
+        handleSave,
+    } = useGradeConfigForm(gradeConfigId, initialStage, fromId, curriculumId, courseId);
+    const { stages, programs, modalities, stageLabel, programLabel } = useAcademicOptions();
+    const isCourse = !!form.course_id;
+    const isPlan = !!form.curriculum_id || isCourse; // a scope of its own, over an inherited config
+    const coverage = useStageCoverage(form.academic_stage_id, form.curriculum_id, form.course_id);
+    const noun = isCourse ? "curso" : "plan";
     const uncovered = useMemo(
-        () => uncoveredTerms(coverage.terms, coverage.configs, form, gradeConfigId),
-        [coverage.terms, coverage.configs, form, gradeConfigId],
+        () => uncoveredTerms(coverage.terms, coverage.configs, form, gradeConfigId, undefined, coverage.plan),
+        [coverage.terms, coverage.configs, coverage.plan, form, gradeConfigId],
     );
-    // Saving while open terms are left out asks first.
+    // Saving while open terms are left without config asks first (those of a
+    // curriculum keep the general one).
     const [confirmUncovered, setConfirmUncovered] = useState(false);
-    const save = () => (uncovered.length ? setConfirmUncovered(true) : handleSave());
+    const [editing, setEditing] = useState<EditingRule | null>(null);
+    const [ruleError, setRuleError] = useState<string | null>(null);
+    const save = () => (uncovered.length && !isPlan ? setConfirmUncovered(true) : handleSave());
 
     const stagePrograms = useMemo(
         () => programs.filter((program) => !program.stageKey || program.stageKey === form.academic_stage_id),
@@ -94,8 +124,74 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
     const update = <K extends "type_rules" | "term_rules">(key: K, rules: ConfigForm[K]) =>
         setForm((prev) => ({ ...prev, [key]: rules }));
 
-    const usedCourseTypes = new Set(form.type_rules.flatMap((rule) => rule.course_types));
-    const usedTermTypes = new Set(form.term_rules.flatMap((rule) => rule.term_types));
+    // The rule of a type, edited in a modal from the summary: a copy of the
+    // type's rule, or a new one with only that type.
+    const openRule = (kind: "type" | "term", type: string) => {
+        setRuleError(null);
+        if (kind === "type") {
+            const rule = form.type_rules.find((r) => r.course_types.includes(type));
+            setEditing({
+                kind,
+                type,
+                isNew: !rule,
+                rule: rule
+                    ? structuredClone(rule)
+                    : { id: newId(), course_types: [type], groups: [], settings: defaultSettings() },
+            });
+        } else {
+            const rule = form.term_rules.find((r) => r.term_types.includes(type));
+            setEditing({
+                kind,
+                type,
+                isNew: !rule,
+                rule: rule
+                    ? structuredClone(rule)
+                    : {
+                          id: newId(),
+                          term_types: [type],
+                          average_mode: "TOTAL",
+                          groups: [],
+                          settings: defaultSettings(),
+                      },
+            });
+        }
+    };
+    const closeRule = () => setEditing(null);
+    const applyRule = () => {
+        if (!editing) return;
+        if (editing.kind === "type") {
+            const { rule } = editing;
+            if (!rule.course_types.length) return setRuleError("Elige al menos un tipo de curso");
+            if (!rule.groups.length)
+                return setRuleError("Marca qué ajustes cambia (o cancela para usar los generales)");
+            update(
+                "type_rules",
+                editing.isNew ? [...form.type_rules, rule] : form.type_rules.map((r) => (r.id === rule.id ? rule : r)),
+            );
+        } else {
+            const { rule } = editing;
+            if (!rule.term_types.length) return setRuleError("Elige al menos un tipo de periodo");
+            update(
+                "term_rules",
+                editing.isNew ? [...form.term_rules, rule] : form.term_rules.map((r) => (r.id === rule.id ? rule : r)),
+            );
+        }
+        setEditing(null);
+    };
+    const removeRule = () => {
+        if (!editing) return;
+        if (editing.kind === "type")
+            update(
+                "type_rules",
+                form.type_rules.filter((r) => r.id !== editing.rule.id),
+            );
+        else
+            update(
+                "term_rules",
+                form.term_rules.filter((r) => r.id !== editing.rule.id),
+            );
+        setEditing(null);
+    };
     const lettersNeeded = generalLettersNeeded(form);
     const lettersUsers = [form.general, ...form.type_rules.map((rule) => mergedSettings(form.general, rule))].filter(
         usesLetters,
@@ -105,6 +201,19 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
     return (
         <div className="space-y-6">
             <ErrorAlert message={error} />
+            {copiedFrom && (
+                <div className="alert alert-info">
+                    <span className="iconify lucide--git-branch size-5"></span>
+                    <div>
+                        Configuración propia del {noun}, con los ajustes de la configuración{" "}
+                        {copiedFrom === "CURRICULUM" ? "del plan de estudios" : "general"} <b>{fromId}</b>. Cambia lo
+                        que necesites: al guardar,{" "}
+                        {isCourse ? "el curso y sus sub-cursos usarán" : "los cursos del plan usarán"} esta
+                        configuración desde la fecha efectiva en lugar de la heredada. Si no guardas, sigue con la
+                        heredada.
+                    </div>
+                </div>
+            )}
             {isNewVersion && (
                 <div className="alert alert-info">
                     <span className="iconify lucide--copy-plus size-5"></span>
@@ -115,61 +224,117 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                 </div>
             )}
 
-            <Card
-                title="Alcance y vigencia"
-                description="A un curso se le aplica la configuración más específica que coincide con él (nivel; luego programa, modalidad y grado) y, de ella, la versión con la fecha efectiva más reciente al abrir el periodo que se califica.">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <SelectField
-                        label="Nivel académico"
-                        value={form.academic_stage_id}
-                        options={stages}
-                        onChange={(value) => setField("academic_stage_id", value)}
-                        placeholder="Selecciona un nivel"
-                        disabled={isEdit}
-                        hint={scopeLocked}
-                    />
-                    <SelectField
-                        label="Programa"
-                        value={form.academic_program_id}
-                        options={stagePrograms}
-                        onChange={(value) => setField("academic_program_id", value)}
-                        placeholder="Todos los programas"
-                        disabled={isEdit || !form.academic_stage_id}
-                    />
-                    <SelectField
-                        label="Modalidad"
-                        value={form.academic_modality_id}
-                        options={programModalities}
-                        onChange={(value) => setField("academic_modality_id", value)}
-                        placeholder="Todas las modalidades"
-                        disabled={isEdit || !form.academic_program_id}
-                    />
-                    <TextField
-                        label="Grado"
-                        value={form.program_year_id}
-                        onChange={(value) => setField("program_year_id", value)}
-                        placeholder="Todos los grados"
-                        disabled={isEdit}
-                        hint={isEdit ? undefined : "La clave del grado del curso (ej. 1). Vacío: todos."}
-                    />
-                    <TextField
-                        label="Fecha efectiva"
-                        type="date"
-                        value={form.effective_date}
-                        onChange={(value) => setField("effective_date", value)}
-                        hint="Aplica a los periodos que abren desde este día."
-                    />
-                    <TextField
-                        label="Clave"
-                        value={form.grade_config_id}
-                        onChange={(value) => setField("grade_config_id", value)}
-                        placeholder={isEdit ? undefined : suggestedKey(form) || "Se genera del alcance y la fecha"}
-                        disabled={isEdit}
-                        hint={isEdit ? "No se puede modificar." : "Opcional: si la dejas vacía se usa la sugerida."}
-                    />
-                </div>
-                <UncoveredTermsAlert uncovered={uncovered} effectiveDate={form.effective_date} />
-            </Card>
+            {isPlan ? (
+                <Card
+                    title={isCourse ? "Curso y vigencia" : "Plan de estudios y vigencia"}
+                    description={
+                        isCourse
+                            ? "Aplica a esta materia del grupo en su ciclo (y a sus sub-cursos), sobre la configuración del plan y la general, en los periodos que abren desde su fecha efectiva; antes, siguen con la heredada."
+                            : "Aplica a los cursos del plan (y a sus sub-cursos), sobre la configuración general, en los periodos que abren desde su fecha efectiva; antes, siguen con la general."
+                    }>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <TextField
+                            label={isCourse ? "Curso" : "Plan de estudios"}
+                            value={
+                                isCourse
+                                    ? coverage.course
+                                        ? `${coverage.course.name} — grupo ${coverage.course.group_id}, ciclo ${coverage.course.academic_year_id}`
+                                        : form.course_id
+                                    : coverage.curriculum
+                                      ? `${coverage.curriculum.curriculum_id} — ${coverage.curriculum.curriculum_name}`
+                                      : form.curriculum_id
+                            }
+                            onChange={() => undefined}
+                            disabled
+                            hint={
+                                isCourse
+                                    ? form.course_id
+                                    : coverage.curriculum
+                                      ? [
+                                            stageLabel(coverage.curriculum.academic_stage_id),
+                                            coverage.curriculum.academic_program_id &&
+                                                programLabel(coverage.curriculum.academic_program_id),
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" · ")
+                                      : undefined
+                            }
+                        />
+                        <TextField
+                            label="Fecha efectiva"
+                            type="date"
+                            value={form.effective_date}
+                            onChange={(value) => setField("effective_date", value)}
+                            hint="Aplica a los periodos que abren desde este día."
+                        />
+                        <TextField
+                            label="Clave"
+                            value={form.grade_config_id}
+                            onChange={(value) => setField("grade_config_id", value)}
+                            placeholder={isEdit ? undefined : suggestedKey(form) || `Se genera del ${noun} y la fecha`}
+                            disabled={isEdit}
+                            hint={isEdit ? "No se puede modificar." : "Opcional: si la dejas vacía se usa la sugerida."}
+                        />
+                    </div>
+                    <UncoveredTermsAlert uncovered={uncovered} effectiveDate={form.effective_date} plan />
+                </Card>
+            ) : (
+                <Card
+                    title="Alcance y vigencia"
+                    description="A un curso se le aplica la configuración más específica que coincide con él (nivel; luego programa, modalidad y grado) y, de ella, la versión con la fecha efectiva más reciente al abrir el periodo que se califica.">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <SelectField
+                            label="Nivel académico"
+                            value={form.academic_stage_id}
+                            options={stages}
+                            onChange={(value) => setField("academic_stage_id", value)}
+                            placeholder="Selecciona un nivel"
+                            disabled={isEdit}
+                            hint={scopeLocked}
+                        />
+                        <SelectField
+                            label="Programa"
+                            value={form.academic_program_id}
+                            options={stagePrograms}
+                            onChange={(value) => setField("academic_program_id", value)}
+                            placeholder="Todos los programas"
+                            disabled={isEdit || !form.academic_stage_id}
+                        />
+                        <SelectField
+                            label="Modalidad"
+                            value={form.academic_modality_id}
+                            options={programModalities}
+                            onChange={(value) => setField("academic_modality_id", value)}
+                            placeholder="Todas las modalidades"
+                            disabled={isEdit || !form.academic_program_id}
+                        />
+                        <TextField
+                            label="Grado"
+                            value={form.program_year_id}
+                            onChange={(value) => setField("program_year_id", value)}
+                            placeholder="Todos los grados"
+                            disabled={isEdit}
+                            hint={isEdit ? undefined : "La clave del grado del curso (ej. 1). Vacío: todos."}
+                        />
+                        <TextField
+                            label="Fecha efectiva"
+                            type="date"
+                            value={form.effective_date}
+                            onChange={(value) => setField("effective_date", value)}
+                            hint="Aplica a los periodos que abren desde este día."
+                        />
+                        <TextField
+                            label="Clave"
+                            value={form.grade_config_id}
+                            onChange={(value) => setField("grade_config_id", value)}
+                            placeholder={isEdit ? undefined : suggestedKey(form) || "Se genera del alcance y la fecha"}
+                            disabled={isEdit}
+                            hint={isEdit ? "No se puede modificar." : "Opcional: si la dejas vacía se usa la sugerida."}
+                        />
+                    </div>
+                    <UncoveredTermsAlert uncovered={uncovered} effectiveDate={form.effective_date} />
+                </Card>
+            )}
 
             <Card
                 title="Ajustes generales"
@@ -212,101 +377,8 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
             </Card>
 
             <Card
-                title="Reglas por tipo de curso"
-                description="Para los tipos cuyos ajustes difieren de los generales (por ejemplo, registros de 0 a 2). Sin reglas, todos usan los generales.">
-                <div className="space-y-4">
-                    {form.type_rules.map((rule) => (
-                        <TypeRuleCard
-                            key={rule.id}
-                            rule={rule}
-                            general={form.general}
-                            taken={takenTypes(form.type_rules, rule, (r) => r.course_types)}
-                            onChange={(changed) =>
-                                update(
-                                    "type_rules",
-                                    form.type_rules.map((r) => (r.id === rule.id ? changed : r)),
-                                )
-                            }
-                            onRemove={() =>
-                                update(
-                                    "type_rules",
-                                    form.type_rules.filter((r) => r.id !== rule.id),
-                                )
-                            }
-                        />
-                    ))}
-                </div>
-                <div>
-                    <button
-                        type="button"
-                        className="btn btn-outline btn-sm mt-2"
-                        disabled={usedCourseTypes.size >= COURSE_TYPE_OPTIONS.length}
-                        onClick={() =>
-                            update("type_rules", [
-                                ...form.type_rules,
-                                {
-                                    id: newId(),
-                                    course_types: [],
-                                    groups: [],
-                                    settings: defaultSettings(),
-                                } as TypeRuleForm,
-                            ])
-                        }>
-                        <span className="iconify lucide--plus size-4"></span>
-                        Agregar regla por tipo de curso
-                    </button>
-                </div>
-            </Card>
-
-            <Card
-                title="Reglas por tipo de periodo calculado"
-                description="Para la calificación de los periodos que se calculan de sus sub-periodos (por ejemplo, el promedio final): cómo se promedia mientras faltan sub-periodos, su redondeo y cómo se muestra.">
-                <div className="space-y-4">
-                    {form.term_rules.map((rule) => (
-                        <TermRuleCard
-                            key={rule.id}
-                            rule={rule}
-                            general={form.general}
-                            taken={takenTypes(form.term_rules, rule, (r) => r.term_types)}
-                            onChange={(changed) =>
-                                update(
-                                    "term_rules",
-                                    form.term_rules.map((r) => (r.id === rule.id ? changed : r)),
-                                )
-                            }
-                            onRemove={() =>
-                                update(
-                                    "term_rules",
-                                    form.term_rules.filter((r) => r.id !== rule.id),
-                                )
-                            }
-                        />
-                    ))}
-                </div>
-                <div>
-                    <button
-                        type="button"
-                        className="btn btn-outline btn-sm mt-2"
-                        disabled={usedTermTypes.size >= TERM_RULE_TYPE_OPTIONS.length}
-                        onClick={() =>
-                            update("term_rules", [
-                                ...form.term_rules,
-                                {
-                                    id: newId(),
-                                    term_types: [],
-                                    average_mode: "TOTAL",
-                                    groups: [],
-                                    settings: defaultSettings(),
-                                } as TermRuleForm,
-                            ])
-                        }>
-                        <span className="iconify lucide--plus size-4"></span>
-                        Agregar regla por tipo de periodo
-                    </button>
-                </div>
-            </Card>
-
-            <Card title="Resumen" description="Cómo queda cada tipo con esta configuración.">
+                title="Resumen por tipo"
+                description="Cómo queda cada tipo de curso y de periodo calculado con esta configuración. Edita un tipo para darle ajustes distintos a los generales (por ejemplo, registros de 0 a 2, o el promedio final con otro redondeo).">
                 <div className="overflow-x-auto">
                     <table className="table-sm table w-full">
                         <thead>
@@ -314,6 +386,7 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                                 <th>Tipo</th>
                                 <th>Ajustes</th>
                                 <th>Cómo queda</th>
+                                <th className="text-right">Editar</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -330,6 +403,15 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                                         </td>
                                         <td className="text-sm">
                                             {describeSettings(mergedSettings(form.general, rule))}
+                                        </td>
+                                        <td className="text-right">
+                                            <button
+                                                type="button"
+                                                className="btn btn-ghost btn-xs"
+                                                title={`Editar los ajustes de ${type.label}`}
+                                                onClick={() => openRule("type", type.value)}>
+                                                <span className="iconify lucide--pencil size-4"></span>
+                                            </button>
                                         </td>
                                     </tr>
                                 );
@@ -350,6 +432,15 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                                                 ? describeTermRule(rule)
                                                 : "Promedio total · redondeo y letras del curso"}
                                         </td>
+                                        <td className="text-right">
+                                            <button
+                                                type="button"
+                                                className="btn btn-ghost btn-xs"
+                                                title={`Editar los ajustes del periodo ${type.label.toLowerCase()}`}
+                                                onClick={() => openRule("term", type.value)}>
+                                                <span className="iconify lucide--pencil size-4"></span>
+                                            </button>
+                                        </td>
                                     </tr>
                                 );
                             })}
@@ -358,9 +449,46 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                 </div>
             </Card>
 
+            {editing?.kind === "type" && (
+                <RuleModal
+                    title={`Ajustes de ${labelOf(COURSE_TYPE_OPTIONS, editing.type)}`}
+                    description="Marca qué ajustes cambian para este tipo de curso; lo demás sigue los ajustes generales. La regla puede incluir otros tipos con los mismos ajustes."
+                    error={ruleError}
+                    canRemove={!editing.isNew}
+                    removeLabel="Quitar regla (usar los generales)"
+                    onRemove={removeRule}
+                    onClose={closeRule}
+                    onApply={applyRule}>
+                    <TypeRuleCard
+                        rule={editing.rule}
+                        general={form.general}
+                        taken={takenTypes(form.type_rules, editing.rule, (r) => r.course_types)}
+                        onChange={(rule) => setEditing({ ...editing, rule })}
+                    />
+                </RuleModal>
+            )}
+            {editing?.kind === "term" && (
+                <RuleModal
+                    title={`Ajustes del periodo ${labelOf(TERM_RULE_TYPE_OPTIONS, editing.type).toLowerCase()}`}
+                    description="Cómo se calcula la calificación de los periodos de este tipo de sus dependientes mientras faltan calificaciones, su redondeo y cómo se muestra; lo demás, como el curso."
+                    error={ruleError}
+                    canRemove={!editing.isNew}
+                    removeLabel="Quitar regla (como el curso)"
+                    onRemove={removeRule}
+                    onClose={closeRule}
+                    onApply={applyRule}>
+                    <TermRuleCard
+                        rule={editing.rule}
+                        general={form.general}
+                        taken={takenTypes(form.term_rules, editing.rule, (r) => r.term_types)}
+                        onChange={(rule) => setEditing({ ...editing, rule })}
+                    />
+                </RuleModal>
+            )}
+
             <ErrorAlert message={saveError} />
             <div className="flex justify-end gap-2">
-                <Link href={gradeConfigsListPath(form.academic_stage_id || initialStage)} className="btn btn-ghost">
+                <Link href={configReturnPath(form, initialStage)} className="btn btn-ghost">
                     Cancelar
                 </Link>
                 <button className="btn btn-primary" onClick={save} disabled={saveLoading}>
@@ -368,6 +496,8 @@ export default function GradeConfigFormPage({ gradeConfigId, initialStage, fromI
                         <span className="loading loading-spinner loading-sm"></span>
                     ) : isEdit ? (
                         "Actualizar"
+                    ) : copiedFrom ? (
+                        `Guardar configuración del ${noun}`
                     ) : (
                         "Guardar"
                     )}

@@ -12,8 +12,8 @@ export interface TermFields {
     is_filtered: boolean;
     filter_condition?: string | null;
     filter_formula?: string | null;
-    scope: string;
-    is_final: boolean;
+    scope?: string | null; // older data, no longer used: the type says it
+    is_final?: boolean; // older data, no longer used: the type FINAL says it
     academic_program_id?: string | null;
     academic_modality_id?: string | null;
     modified_by?: string | null;
@@ -32,6 +32,26 @@ export type TermUpdate = TermFields;
 export interface TermRead extends TermCreate {
     created?: string | null;
     modified?: string | null;
+}
+
+// How a sub-term is aggregated into the term calculated from it (parallel
+// lists, as the API returns them).
+export interface TermRelationData {
+    grade_attributes: string[];
+    aggregation_types: string[];
+    weights: number[];
+}
+
+export interface SubTermRead {
+    sub_term: TermRead;
+    relationship_type: string;
+    relationship_data: TermRelationData;
+}
+
+// What the API takes to relate a sub-term: per grade attribute, its
+// aggregation and weight.
+export interface TermRelationPayload {
+    grade_attributes: Record<string, { aggregation_type: string; weight: string }>;
 }
 
 export interface TermKey {

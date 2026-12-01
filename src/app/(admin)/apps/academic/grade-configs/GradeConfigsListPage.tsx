@@ -84,7 +84,7 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
                                     </option>
                                 ))}
                             </select>
-                            <Link href={gradeConfigCreatePath(academicStageId)} className="btn btn-primary">
+                            <Link href={gradeConfigCreatePath({ stage: academicStageId })} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
                                 Nueva configuración
                             </Link>
@@ -202,10 +202,11 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
                                                                         <span className="iconify lucide--pencil size-4"></span>
                                                                     </Link>
                                                                     <Link
-                                                                        href={gradeConfigCreatePath(
-                                                                            config.academic_stage_id,
-                                                                            config.grade_config_id,
-                                                                        )}
+                                                                        href={gradeConfigCreatePath({
+                                                                            stage:
+                                                                                config.academic_stage_id ?? undefined,
+                                                                            from: config.grade_config_id,
+                                                                        })}
                                                                         className="btn btn-ghost btn-xs"
                                                                         title="Nueva versión desde una fecha">
                                                                         <span className="iconify lucide--copy-plus size-4"></span>

@@ -1,4 +1,4 @@
-import { TermCreate, TermKey, TermRead, TermUpdate } from "@/interfaces/ITerm";
+import { SubTermRead, TermCreate, TermKey, TermRead, TermRelationPayload, TermUpdate } from "@/interfaces/ITerm";
 
 import courseApi from "./courseApi";
 
@@ -53,4 +53,29 @@ export const updateTerm = async ({
 // Refused (400) while the term has grades.
 export const deleteTerm = async ({ schoolId, ...key }: ServiceArgs & TermKey): Promise<void> => {
     await courseApi.delete(termPath(schoolId, key));
+};
+
+// The terms a term is calculated from (its sub-terms), with how each one is
+// aggregated into it.
+export const getSubTerms = async ({ schoolId, ...key }: ServiceArgs & TermKey): Promise<SubTermRead[]> => {
+    const response = await courseApi.get<SubTermRead[]>(`${termPath(schoolId, key)}/subterms`);
+    return response.data;
+};
+
+// Refused (400) for the term itself or a term calculated from it.
+export const associateSubTerm = async ({
+    schoolId,
+    subTermId,
+    payload,
+    ...key
+}: ServiceArgs & TermKey & { subTermId: string; payload: TermRelationPayload }): Promise<void> => {
+    await courseApi.post(`${termPath(schoolId, key)}/subterms/${encodeURIComponent(subTermId)}`, payload);
+};
+
+export const disassociateSubTerm = async ({
+    schoolId,
+    subTermId,
+    ...key
+}: ServiceArgs & TermKey & { subTermId: string }): Promise<void> => {
+    await courseApi.delete(`${termPath(schoolId, key)}/subterms/${encodeURIComponent(subTermId)}`);
 };

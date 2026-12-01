@@ -107,7 +107,11 @@ export const useGradeCapture = (courseId: string, termId: string) => {
 
     const curriculumBounds = useMemo<GradeBounds | null>(
         () =>
-            curriculum && curriculum.max_grade > curriculum.min_grade
+            // Older curricula keep a scale, used when no grade config applies.
+            curriculum?.min_grade != null &&
+            curriculum.max_grade != null &&
+            curriculum.min_passed_grade != null &&
+            curriculum.max_grade > curriculum.min_grade
                 ? { min: curriculum.min_grade, passing: curriculum.min_passed_grade, max: curriculum.max_grade }
                 : null,
         [curriculum],

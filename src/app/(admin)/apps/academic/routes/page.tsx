@@ -1,0 +1,116 @@
+"use client";
+
+// TEMPORARY: index of the migrated academic routes, for manual testing. Delete before merging.
+import { useEffect, useState } from "react";
+
+import { AppLink as Link } from "@/components/AppLink";
+import { withTenantPrefix } from "@/lib/tenantPath";
+
+interface RouteEntry {
+    label: string;
+    path: string;
+}
+
+interface RouteGroup {
+    title: string;
+    routes: RouteEntry[];
+}
+
+const BASE = "/apps/academic";
+
+const catalog = (title: string, segment: string, sampleId?: string): RouteGroup => ({
+    title,
+    routes: [
+        { label: "Lista", path: `${BASE}/${segment}` },
+        { label: "Crear", path: `${BASE}/${segment}/create` },
+        ...(sampleId ? [{ label: `Editar (${sampleId})`, path: `${BASE}/${segment}/${sampleId}` }] : []),
+    ],
+});
+
+const GROUPS: RouteGroup[] = [
+    catalog("Academias", "academies", "1ESP"),
+    catalog("Categorías", "categories", "1OF"),
+    catalog("Departamentos", "departments", "1CEL"),
+    catalog("Facultades", "faculties", "ING"),
+    catalog("Materias", "subjects", "PROG"),
+    {
+        title: "Grupos e inscripciones",
+        routes: [
+            { label: "Grupos", path: `${BASE}/groups` },
+            { label: "Materias del grupo (SE1A, 2023)", path: `${BASE}/groups/SE1A?year=2023` },
+            { label: "Inscripción por grupo (core: ciclo → alumno → grupo)", path: `${BASE}/group-enrollments` },
+            { label: "Inscripción por grupo-materia", path: `${BASE}/enrollments` },
+            {
+                label: "Inscripción por grupo-materia (SE1A, 2026)",
+                path: `${BASE}/enrollments?year=2026&stage=SE&group=SE1A`,
+            },
+            { label: "Inscripción por alumno", path: `${BASE}/student-enrollments` },
+        ],
+    },
+    catalog("Niveles (core)", "stages", "198"),
+    catalog("Programas (core)", "programs", "744"),
+    catalog("Modalidades (core)", "modalities"),
+    catalog("Grados (core)", "program-years", "1777"),
+    {
+        title: "Calificaciones",
+        routes: [
+            { label: "Captura de calificaciones (administrador)", path: `${BASE}/grades` },
+            { label: "Mis calificaciones (profesor de la sesión)", path: `${BASE}/my-grades` },
+            { label: "Periodos de calificación", path: `${BASE}/terms` },
+            { label: "Periodos (2023, SE)", path: `${BASE}/terms?year=2023&stage=SE` },
+            { label: "Crear periodo", path: `${BASE}/terms/create` },
+            { label: "Editar periodo (2023 / SE / 1)", path: `${BASE}/terms/1?year=2023&stage=SE` },
+            { label: "Configuración de calificaciones", path: `${BASE}/grade-configs` },
+            { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
+            { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
+        ],
+    },
+    {
+        title: "Planes de estudio",
+        routes: [
+            { label: "Lista", path: `${BASE}/curriculums` },
+            { label: "Crear", path: `${BASE}/curriculums/create` },
+            { label: "Detalle (7)", path: `${BASE}/curriculums/7` },
+            { label: "Editar (7)", path: `${BASE}/curriculums/7/edit` },
+            { label: "Agregar materia al plan (7)", path: `${BASE}/curriculums/7/subjects/create` },
+            { label: "Editar materia del plan (7 / B3EFP-1)", path: `${BASE}/curriculums/7/subjects/B3EFP-1` },
+        ],
+    },
+];
+
+export default function AcademicRoutesPage() {
+    // Shown URLs use the browser's origin, so this works on any host/port.
+    const [origin, setOrigin] = useState("");
+    useEffect(() => setOrigin(window.location.origin), []);
+
+    return (
+        <div className="card bg-base-100 shadow-lg">
+            <div className="card-body">
+                <h1 className="text-xl font-semibold">Rutas del módulo académico</h1>
+                <p className="text-base-content/70 text-sm">
+                    Página temporal de pruebas. Los IDs de las rutas de edición son ejemplos de la escuela 1000.
+                </p>
+                <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
+                    {GROUPS.map((group) => (
+                        <div key={group.title}>
+                            <h2 className="mb-2 font-medium">{group.title}</h2>
+                            <ul className="space-y-1">
+                                {group.routes.map((route) => (
+                                    <li key={route.path}>
+                                        <Link href={route.path} className="link link-primary">
+                                            {route.label}
+                                        </Link>
+                                        <div className="text-base-content/60 font-mono text-xs break-all">
+                                            {origin}
+                                            {withTenantPrefix(route.path)}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}

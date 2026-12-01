@@ -6,7 +6,8 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { createGradeConfig, getGradeConfig, updateGradeConfig } from "@/services/gradeConfig.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
-import { gradeConfigsListPath } from "../constants";
+import { curriculumEditPath } from "../../curriculums/constants";
+import { courseGradeConfigPath, gradeConfigsListPath } from "../constants";
 import {
     ConfigForm,
     checkForm,
@@ -24,15 +25,37 @@ const DEPENDENTS: Partial<Record<keyof ConfigForm, (keyof ConfigForm)[]>> = {
     academic_program_id: ["academic_modality_id"],
 };
 
+// Where the form goes back to: the course or curriculum of their configs,
+// else the list of its stage.
+export const configReturnPath = (form: ConfigForm, initialStage?: string) =>
+    form.course_id
+        ? courseGradeConfigPath(form.course_id)
+        : form.curriculum_id
+          ? curriculumEditPath(form.curriculum_id)
+          : gradeConfigsListPath(form.academic_stage_id || initialStage);
+
 // `gradeConfigId`: edit that config. Otherwise create one, of `initialStage`,
-// or a new version of `fromId` (its scope and settings, a new date).
-export const useGradeConfigForm = (gradeConfigId?: string, initialStage?: string, fromId?: string) => {
+// or a new version of `fromId` (its scope and settings, a new date). With
+// `curriculumId` / `courseId`, a config of that curriculum / root course;
+// from the config it inherits (`fromId`: a general one, or for a course its
+// curriculum's), a copy of it from its same date, so it keeps what it had
+// until something is changed.
+export const useGradeConfigForm = (
+    gradeConfigId?: string,
+    initialStage?: string,
+    fromId?: string,
+    curriculumId?: string,
+    courseId?: string,
+) => {
     const router = useRouter();
     const personId = useAuthStore((state) => state.personId);
     const isEdit = !!gradeConfigId;
     const sourceId = gradeConfigId ?? fromId;
 
-    const [form, setForm] = useState<ConfigForm>(() => emptyForm(initialStage));
+    const [form, setForm] = useState<ConfigForm>(() => emptyForm(initialStage, curriculumId, courseId));
+    // The source of a new config is the one a curriculum or course inherits:
+    // where it comes from (null: a new version of its own).
+    const [copiedFrom, setCopiedFrom] = useState<"CURRICULUM" | "GENERAL" | null>(null);
     const [loading, setLoading] = useState(!!sourceId);
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -46,17 +69,29 @@ export const useGradeConfigForm = (gradeConfigId?: string, initialStage?: string
             .then((config) => {
                 if (cancelled) return;
                 const loaded = fromApi(config);
+                if (isEdit) return setForm(loaded);
+                const inherited = courseId ? !config.course_id : !!curriculumId && !config.curriculum_id;
+                if (inherited) {
+                    // The inherited config, copied as its own.
+                    setCopiedFrom(config.curriculum_id ? "CURRICULUM" : "GENERAL");
+                    return setForm({
+                        ...loaded,
+                        ...emptyForm("", curriculumId, courseId),
+                        effective_date: loaded.effective_date || emptyForm().effective_date,
+                        general: loaded.general,
+                        type_rules: loaded.type_rules,
+                        term_rules: loaded.term_rules,
+                    });
+                }
                 // A new version: same scope and settings, its own key and date.
-                setForm(
-                    isEdit ? loaded : { ...loaded, grade_config_id: "", effective_date: emptyForm().effective_date },
-                );
+                setForm({ ...loaded, grade_config_id: "", effective_date: emptyForm().effective_date });
             })
             .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Error al cargar la configuración")))
             .finally(() => !cancelled && setLoading(false));
         return () => {
             cancelled = true;
         };
-    }, [sourceId, isEdit]);
+    }, [sourceId, isEdit, curriculumId, courseId]);
 
     const setField = <K extends keyof ConfigForm>(field: K, value: ConfigForm[K]) =>
         setForm((prev) => {
@@ -90,7 +125,7 @@ export const useGradeConfigForm = (gradeConfigId?: string, initialStage?: string
                     },
                 });
             }
-            router.push(gradeConfigsListPath(form.academic_stage_id));
+            router.push(configReturnPath(form));
         } catch (err) {
             setSaveError(cleanApiMessage(getApiErrorMessage(err, "Error al guardar la configuración")));
         } finally {
@@ -103,7 +138,8 @@ export const useGradeConfigForm = (gradeConfigId?: string, initialStage?: string
         setForm,
         setField,
         isEdit,
-        isNewVersion: !isEdit && !!fromId,
+        isNewVersion: !isEdit && !!fromId && !copiedFrom,
+        copiedFrom,
         loading,
         saveLoading,
         error,

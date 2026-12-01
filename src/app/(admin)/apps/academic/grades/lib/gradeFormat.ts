@@ -21,8 +21,22 @@ export interface MarkFormat {
     lettersOnly: boolean;
     decimals: number | null; // decimals a typed number may have (null: any)
     configured: boolean; // a grade config applies (otherwise the curriculum's scale)
+    config: ConfigSource | null; // which one
     bounds: GradeBounds | null;
 }
+
+// The grade config a course takes: its key, where it comes from and from when.
+export interface ConfigSource {
+    id: string;
+    scope: "COURSE" | "CURRICULUM" | "GENERAL";
+    effectiveDate: string | null;
+}
+
+export const CONFIG_SCOPE_LABELS: Record<ConfigSource["scope"], string> = {
+    COURSE: "Materia",
+    CURRICULUM: "Plan de estudios",
+    GENERAL: "General",
+};
 
 const isNumber = (value: string) => value.trim() !== "" && !Number.isNaN(Number(value));
 
@@ -39,6 +53,13 @@ export const markFormat = (format: CourseGradeFormat | undefined, fallback: Grad
         lettersOnly: !!format?.letters_only,
         decimals: format?.capture_decimals ?? null,
         configured: !!format?.grade_config_id,
+        config: format?.grade_config_id
+            ? {
+                  id: format.grade_config_id,
+                  scope: format.grade_config_scope ?? "GENERAL",
+                  effectiveDate: format.grade_config_effective_date ?? null,
+              }
+            : null,
         bounds:
             scale && scale.max_grade > scale.min_grade
                 ? { min: scale.min_grade, passing: scale.min_passed_grade, max: scale.max_grade }

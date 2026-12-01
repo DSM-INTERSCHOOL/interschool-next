@@ -1,13 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
-import { TermFields, TermKey } from "@/interfaces/ITerm";
+import { TermFields, TermKey, TermRead } from "@/interfaces/ITerm";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
-import { createTerm, getTerm, updateTerm } from "@/services/term.service";
+import {
+    associateSubTerm,
+    createTerm,
+    disassociateSubTerm,
+    getSubTerms,
+    getTerm,
+    getTerms,
+    updateTerm,
+} from "@/services/term.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
-import { fromDateTimeInput, termsListPath, toDateInput, toDateTimeInput } from "../constants";
+import { fromDateTimeInput, isCalculatedType, termsListPath, toDateInput, toDateTimeInput } from "../constants";
+import {
+    SubTermsDefinition,
+    checkDefinition,
+    definitionFromApi,
+    emptyDefinition,
+    relationChanges,
+} from "../lib/subTerms";
 
 // Times are kept in the inputs' formats ("YYYY-MM-DDTHH:MM", "YYYY-MM-DD").
 export interface TermFormData {
@@ -19,8 +34,6 @@ export interface TermFormData {
     academic_modality_id: string;
     type: string;
     status: string;
-    scope: string;
-    is_final: boolean;
     opening_time: string;
     closing_time: string;
     publication_time: string;
@@ -40,8 +53,6 @@ const emptyForm = (year = "", stage = ""): TermFormData => ({
     academic_modality_id: "",
     type: "ORDINARIO",
     status: "ABIERTO",
-    scope: "PERIODO",
-    is_final: false,
     opening_time: "",
     closing_time: "",
     publication_time: "",
@@ -61,9 +72,14 @@ const DEPENDENTS: Partial<Record<keyof TermFormData, (keyof TermFormData)[]>> = 
 const orNull = (value: string) => value.trim() || null;
 
 // `termKey` set: edit that term; otherwise create (year/stage prefilled).
-export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStage?: string) => {
+// A result term (type RESULTADO) also keeps its definition: the terms it is
+// calculated from, saved with it.
+export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialStage?: string) => {
     const router = useRouter();
     const personId = useAuthStore((state) => state.personId);
+    // A term created here whose definition failed to save is edited from then on.
+    const [createdKey, setCreatedKey] = useState<TermKey | undefined>();
+    const termKey = initialKey ?? createdKey;
     const isEdit = !!termKey;
     const { academicYearId, academicStageId, termId } = termKey ?? {};
 
@@ -72,14 +88,26 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // The definition as saved and as edited.
+    const [savedDefinition, setSavedDefinition] = useState<SubTermsDefinition>(emptyDefinition);
+    const [definition, setDefinition] = useState<SubTermsDefinition>(emptyDefinition);
+    const [yearTerms, setYearTerms] = useState<TermRead[]>([]);
+    const [yearTermsLoading, setYearTermsLoading] = useState(false);
 
     useEffect(() => {
         if (!academicYearId || !academicStageId || !termId) return;
         let cancelled = false;
         setLoading(true);
-        getTerm({ schoolId: getOrgConfig().schoolId, academicYearId, academicStageId, termId })
-            .then((term) => {
+        const key = { academicYearId, academicStageId, termId };
+        Promise.all([
+            getTerm({ schoolId: getOrgConfig().schoolId, ...key }),
+            getSubTerms({ schoolId: getOrgConfig().schoolId, ...key }),
+        ])
+            .then(([term, subTerms]) => {
                 if (cancelled) return;
+                const loaded = definitionFromApi(subTerms);
+                setSavedDefinition(loaded);
+                setDefinition(loaded);
                 setFormData({
                     academic_year_id: term.academic_year_id,
                     academic_stage_id: term.academic_stage_id,
@@ -89,8 +117,6 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
                     academic_modality_id: term.academic_modality_id ?? "",
                     type: term.type ?? "",
                     status: term.status ?? "",
-                    scope: term.scope ?? "",
-                    is_final: !!term.is_final,
                     opening_time: toDateTimeInput(term.opening_time),
                     closing_time: toDateTimeInput(term.closing_time),
                     publication_time: toDateTimeInput(term.publication_time),
@@ -108,6 +134,30 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
         };
     }, [academicYearId, academicStageId, termId]);
 
+    // The terms of the year and stage a result term can depend on.
+    const year = formData.academic_year_id;
+    const stage = formData.academic_stage_id;
+    useEffect(() => {
+        setYearTerms([]);
+        if (!year || !stage) return;
+        let cancelled = false;
+        setYearTermsLoading(true);
+        getTerms({ schoolId: getOrgConfig().schoolId, academicYearId: year, academicStageId: stage })
+            .then((terms) => !cancelled && setYearTerms(terms))
+            .catch(() => undefined)
+            .finally(() => !cancelled && setYearTermsLoading(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [year, stage]);
+    const candidates = useMemo(
+        () => yearTerms.filter((term) => term.term_id !== (termId ?? formData.term_id.trim())),
+        [yearTerms, termId, formData.term_id],
+    );
+
+    // A result or final term: calculated from its dependents.
+    const isResult = isCalculatedType(formData.type);
+
     const updateFormField = <K extends keyof TermFormData>(field: K, value: TermFormData[K]) =>
         setFormData((prev) => {
             const next = { ...prev, [field]: value };
@@ -122,9 +172,10 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
             if (!formData.academic_year_id) return "El ciclo escolar es requerido";
             if (!formData.academic_stage_id) return "El nivel académico es requerido";
             if (!formData.term_id.trim()) return "La clave del periodo es requerida";
+            if (!/^\d+$/.test(formData.term_id.trim())) return "La clave del periodo debe ser numérica";
         }
         if (!formData.description.trim()) return "La descripción es requerida";
-        if (!formData.scope) return "El alcance es requerido";
+        if (!formData.type) return "El tipo es requerido";
         if (!formData.opening_time || !formData.closing_time || !formData.publication_time)
             return "Las fechas de apertura, cierre y publicación son requeridas";
         if (formData.closing_time < formData.opening_time)
@@ -135,7 +186,52 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
             formData.attendance_end_date < formData.attendance_start_date
         )
             return "El fin de asistencia no puede ser anterior al inicio";
+        if (isResult) {
+            const problem = checkDefinition(definition);
+            if (problem) return problem;
+            const ownKey = termId ?? formData.term_id.trim();
+            if (definition.dependents.some((dependent) => dependent.newTerm && dependent.term_id === ownKey))
+                return `El periodo nuevo ${ownKey} tiene la misma clave que este periodo`;
+        }
         return null;
+    };
+
+    // Its dependents: the new terms are made, then the relations that changed.
+    // Without the result type, its dependents are removed.
+    // `created`: the new terms made (they aren't made again on a retry).
+    const saveDefinition = async (key: TermKey, fields: TermFields, created: Set<string>) => {
+        const { schoolId } = getOrgConfig();
+        const wanted = isResult ? definition : emptyDefinition();
+        for (const dependent of wanted.dependents) {
+            if (!dependent.newTerm || created.has(dependent.term_id)) continue;
+            const draft = dependent.newTerm;
+            await createTerm({
+                schoolId,
+                dto: {
+                    ...fields,
+                    description: draft.description,
+                    type: draft.type,
+                    opening_time: fromDateTimeInput(draft.opening_time),
+                    closing_time: fromDateTimeInput(draft.closing_time),
+                    publication_time: fromDateTimeInput(draft.publication_time),
+                    attendance_start_date: null,
+                    attendance_end_date: null,
+                    is_filtered: false,
+                    filter_condition: null,
+                    filter_formula: null,
+                    school_id: String(schoolId),
+                    academic_year_id: key.academicYearId,
+                    academic_stage_id: key.academicStageId,
+                    term_id: draft.term_id,
+                    created_by: fields.modified_by,
+                },
+            });
+            created.add(dependent.term_id);
+        }
+        const { remove, add } = relationChanges(savedDefinition, wanted);
+        for (const subTermId of remove) await disassociateSubTerm({ schoolId, ...key, subTermId });
+        for (const { termId: subTermId, payload } of add)
+            await associateSubTerm({ schoolId, ...key, subTermId, payload });
     };
 
     const handleSave = async () => {
@@ -152,8 +248,6 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
                 academic_modality_id: orNull(formData.academic_modality_id),
                 type: orNull(formData.type),
                 status: orNull(formData.status),
-                scope: formData.scope,
-                is_final: formData.is_final,
                 opening_time: fromDateTimeInput(formData.opening_time),
                 closing_time: fromDateTimeInput(formData.closing_time),
                 publication_time: fromDateTimeInput(formData.publication_time),
@@ -164,8 +258,9 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
                 filter_formula: formData.is_filtered ? orNull(formData.filter_formula) : null,
                 modified_by: userId,
             };
-            if (termKey) {
-                await updateTerm({ schoolId, ...termKey, dto: fields });
+            let key = termKey;
+            if (key) {
+                await updateTerm({ schoolId, ...key, dto: fields });
             } else {
                 await createTerm({
                     schoolId,
@@ -178,6 +273,29 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
                         created_by: userId,
                     },
                 });
+                key = {
+                    academicYearId: formData.academic_year_id,
+                    academicStageId: formData.academic_stage_id,
+                    termId: formData.term_id.trim(),
+                };
+            }
+            const created = new Set<string>();
+            try {
+                await saveDefinition(key, fields, created);
+            } catch (err) {
+                setDefinition((prev) => ({
+                    ...prev,
+                    dependents: prev.dependents.map((dependent) =>
+                        created.has(dependent.term_id) ? { ...dependent, newTerm: undefined } : dependent,
+                    ),
+                }));
+                // The term is saved: from now on it is edited, with what got saved.
+                if (!termKey) setCreatedKey(key);
+                else setSavedDefinition(definitionFromApi(await getSubTerms({ schoolId, ...key }).catch(() => [])));
+                setSaveError(
+                    `El periodo se guardó, pero no su definición completa: ${getApiErrorMessage(err, "error al guardar los periodos dependientes")}`,
+                );
+                return;
             }
             router.push(termsListPath(formData.academic_year_id, formData.academic_stage_id));
         } catch (err) {
@@ -187,5 +305,20 @@ export const useTermForm = (termKey?: TermKey, initialYear?: string, initialStag
         }
     };
 
-    return { formData, updateFormField, isEdit, loading, saveLoading, error, saveError, handleSave };
+    return {
+        formData,
+        updateFormField,
+        isEdit,
+        loading,
+        saveLoading,
+        error,
+        saveError,
+        handleSave,
+        isResult,
+        definition,
+        setDefinition,
+        savedDefinition,
+        candidates,
+        candidatesLoading: yearTermsLoading,
+    };
 };

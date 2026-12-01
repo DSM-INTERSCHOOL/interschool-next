@@ -101,3 +101,32 @@ export const validateWeightTotals = (attributes: AttributesState, used: WeightTo
     }
     return null;
 };
+
+// --- Changing how every child of a parent rolls up ------------------------
+
+// A sibling's attributes with the aggregation chosen for all (`rules`): it
+// keeps its own weight where it already weighted that attribute; otherwise
+// it takes the one given in `rules`.
+export const withAggregation = (previous: AttributesState, rules: AttributesState): AttributesState =>
+    Object.fromEntries(
+        GRADE_ATTRIBUTES.map(({ key }) => {
+            const rule = rules[key];
+            const before = previous[key];
+            const keepWeight =
+                before.active && before.aggregation_type === "WEIGHT" && rule.aggregation_type === "WEIGHT";
+            return [key, { ...rule, weight: keepWeight ? before.weight : rule.weight }];
+        }),
+    ) as AttributesState;
+
+// Weights of some children, per weighted attribute.
+export const attributeWeightTotals = (children: AttributesState[]): WeightTotals => {
+    const totals: WeightTotals = {};
+    children.forEach((attributes) =>
+        GRADE_ATTRIBUTES.forEach(({ key }) => {
+            const attribute = attributes[key];
+            if (!attribute.active || attribute.aggregation_type !== "WEIGHT") return;
+            totals[key] = (totals[key] ?? 0) + (Number(attribute.weight) || 0);
+        }),
+    );
+    return totals;
+};
