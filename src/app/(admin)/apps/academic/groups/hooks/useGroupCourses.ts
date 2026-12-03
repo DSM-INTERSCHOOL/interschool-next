@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChildCourse, CourseTreeNode } from "@/interfaces/ICourse";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
-import { getGroupCourseTree } from "@/services/course.service";
+import { getGroupCourseTree, updateCourse } from "@/services/course.service";
 import { getGroupEnrollments } from "@/services/enrollment.service";
 
 import { useAcademicYearOptions, useCoreGroups } from "../../hooks/useCoreGroups";
@@ -61,30 +61,36 @@ export const useGroupCourses = (groupKey: string, initialYear?: string) => {
         if (!academicYearId && years.length > 0) setAcademicYearId(years[0].value);
     }, [academicYearId, years]);
 
-    const load = useCallback(async () => {
-        if (!academicYearId) return;
-        try {
-            setLoading(true);
-            setError(null);
-            const { schoolId } = getOrgConfig();
-            const [tree, enrollments] = await Promise.all([
-                getGroupCourseTree({ schoolId, academicYearId, groupId: groupKey }),
-                getGroupEnrollments({ schoolId, academicYearId, groupId: groupKey }),
-            ]);
-            setRoots(tree.sort(byPosition));
-            const counts = new Map<string, number>();
-            enrollments
-                .filter((enrollment) => enrollment.role_type === "STUDENT")
-                .forEach((enrollment) => counts.set(enrollment.course_id, (counts.get(enrollment.course_id) ?? 0) + 1));
-            setEnrolledCount(counts);
-            setTeachers(teachersByCourse(enrollments));
-        } catch (err) {
-            setRoots([]);
-            setError(getApiErrorMessage(err, "Error al cargar las materias del grupo"));
-        } finally {
-            setLoading(false);
-        }
-    }, [academicYearId, groupKey]);
+    // `quiet`: keeps the table on screen while it reloads (an edit in place).
+    const load = useCallback(
+        async (quiet = false) => {
+            if (!academicYearId) return;
+            try {
+                if (!quiet) setLoading(true);
+                setError(null);
+                const { schoolId } = getOrgConfig();
+                const [tree, enrollments] = await Promise.all([
+                    getGroupCourseTree({ schoolId, academicYearId, groupId: groupKey }),
+                    getGroupEnrollments({ schoolId, academicYearId, groupId: groupKey }),
+                ]);
+                setRoots(tree.sort(byPosition));
+                const counts = new Map<string, number>();
+                enrollments
+                    .filter((enrollment) => enrollment.role_type === "STUDENT")
+                    .forEach((enrollment) =>
+                        counts.set(enrollment.course_id, (counts.get(enrollment.course_id) ?? 0) + 1),
+                    );
+                setEnrolledCount(counts);
+                setTeachers(teachersByCourse(enrollments));
+            } catch (err) {
+                setRoots([]);
+                setError(getApiErrorMessage(err, "Error al cargar las materias del grupo"));
+            } finally {
+                setLoading(false);
+            }
+        },
+        [academicYearId, groupKey],
+    );
 
     useEffect(() => {
         load();
@@ -126,6 +132,34 @@ export const useGroupCourses = (groupKey: string, initialYear?: string) => {
         setExpanded(ids);
     };
 
+    // The siblings a course is ordered among, as shown: the group's subjects,
+    // or the parent's sub-courses that aren't records (records go by number).
+    const siblingsOf = (course: CourseTreeNode, parent: CourseTreeNode | null): CourseTreeNode[] => {
+        if (recordNumberOf(course) != null) return [];
+        return parent
+            ? childrenOf(parent)
+                  .map((child) => child.child_course)
+                  .filter((child) => recordNumberOf(child) == null)
+            : roots;
+    };
+
+    // Moves a course one place up (-1) or down (1) among its siblings: they
+    // are numbered 1..n in their new order and the ones that change are saved
+    // (the API recomputes their ordering).
+    const move = async (course: CourseTreeNode, parent: CourseTreeNode | null, direction: -1 | 1) => {
+        const list = [...siblingsOf(course, parent)];
+        const index = list.findIndex((sibling) => sibling.course_id === course.course_id);
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= list.length) return;
+        [list[index], list[target]] = [list[target], list[index]];
+        const { schoolId } = getOrgConfig();
+        for (const [i, sibling] of list.entries()) {
+            if (sibling.position !== i + 1)
+                await updateCourse({ schoolId, courseId: sibling.course_id, dto: { position: i + 1 } });
+        }
+        await load(true);
+    };
+
     const changeYear = (value: string) => {
         setAcademicYearId(value);
         setExpanded(new Set());
@@ -147,5 +181,7 @@ export const useGroupCourses = (groupKey: string, initialYear?: string) => {
         loading: loading || coreGroups.loading,
         error: error ?? yearsError ?? coreGroups.error,
         reload: load,
+        siblingsOf,
+        move,
     };
 };

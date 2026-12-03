@@ -8,6 +8,7 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField, TextField } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { RecalcModal } from "./components/RecalcModal";
 import { TermRuleCard, TypeRuleCard, describeTermRule } from "./components/RuleCards";
 import { RuleModal } from "./components/RuleModal";
 import {
@@ -35,6 +36,14 @@ import {
     uncoveredTerms,
     usesLetters,
 } from "./lib/configForm";
+
+// "2 dic 2026, 15:27" (local time).
+const formatDateTime = (value: string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+        ? value
+        : date.toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+};
 
 interface GradeConfigFormPageProps {
     gradeConfigId?: string;
@@ -85,6 +94,10 @@ export default function GradeConfigFormPage({
         error,
         saveError,
         handleSave,
+        audit,
+        recalc,
+        runRecalc,
+        finishSave,
     } = useGradeConfigForm(gradeConfigId, initialStage, fromId, curriculumId, courseId);
     const { stages, programs, modalities, stageLabel, programLabel } = useAcademicOptions();
     const isCourse = !!form.course_id;
@@ -487,7 +500,22 @@ export default function GradeConfigFormPage({
             )}
 
             <ErrorAlert message={saveError} />
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+                {audit && (
+                    <div className="text-base-content/60 mr-auto text-xs">
+                        <div>
+                            Última modificación: {formatDateTime(audit.modified)}
+                            {audit.modified_by ? ` por ${audit.modified_by}` : ""}
+                        </div>
+                        <div>
+                            {audit.recalculated
+                                ? `Último recálculo: ${formatDateTime(audit.recalculated)}${
+                                      audit.recalculated_by ? ` por ${audit.recalculated_by}` : ""
+                                  }${audit.recalculated_grades != null ? ` (${audit.recalculated_grades} calificaciones)` : ""}`
+                                : "Sus calificaciones no se han recalculado"}
+                        </div>
+                    </div>
+                )}
                 <Link href={configReturnPath(form, initialStage)} className="btn btn-ghost">
                     Cancelar
                 </Link>
@@ -503,6 +531,8 @@ export default function GradeConfigFormPage({
                     )}
                 </button>
             </div>
+
+            <RecalcModal recalc={recalc} onRecalc={runRecalc} onFinish={finishSave} />
 
             <ConfirmModal
                 isOpen={confirmUncovered}

@@ -1,0 +1,86 @@
+"use client";
+
+import { FormulaHelp } from "@/interfaces/IFormula";
+
+import { FORMULA_FIELDS } from "../constants";
+
+interface FormulaHelpPanelProps {
+    help: FormulaHelp | null;
+    onInsert: (text: string) => void;
+}
+
+// How formulas are written; a click on a field or function writes it in the
+// editor.
+export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
+    return (
+        <div className="bg-base-200/60 rounded-box space-y-4 p-4 text-sm">
+            <div>
+                <h4 className="mb-1 font-semibold">Campos</h4>
+                <div className="flex flex-wrap gap-1">
+                    {FORMULA_FIELDS.map(({ code, label }) => (
+                        <button
+                            key={code}
+                            type="button"
+                            className="badge badge-outline hover:badge-primary cursor-pointer"
+                            title={`Insertar ${code}__`}
+                            onClick={() => onInsert(`${code}__`)}>
+                            <span className="font-mono">{code}</span> {label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <div>
+                <h4 className="mb-1 font-semibold">Cómo se escribe</h4>
+                <ul className="text-base-content/80 list-disc space-y-1 pl-5">
+                    <li>
+                        Una asignación por línea: <code>nombre = expresión</code>. Asignar <code>C</code>,{" "}
+                        <code>F</code>, <code>D</code>, <code>E1</code>–<code>E3</code> o <code>N</code> da ese campo
+                        del resultado; los campos que no se asignan quedan vacíos.
+                    </li>
+                    <li>
+                        Campo de un periodo: <code>C__1</code>, <code>F__3</code>. Rango en el orden de los periodos:{" "}
+                        <code>SUMA(C__1:C__5)</code>.
+                    </li>
+                    <li>
+                        De otra materia del alumno en el mismo ciclo (en cualquier grupo): <code>BTALLER!C__1</code>; si
+                        la clave lleva guion: <code>&apos;B3EFP-1&apos;!C__1</code>.
+                    </li>
+                    <li>
+                        Operadores <code>+ - * / % ^</code> y comparaciones{" "}
+                        <code>= &lt;&gt; &lt; &lt;= &gt; &gt;=</code>. Comentarios con <code>#</code>.
+                    </li>
+                    <li>
+                        Vacíos: una operación con un valor vacío da vacío; una comparación, falso; SUMA, PROM, MAX, MIN,
+                        CONTAR y PONDERADO no los toman. Usa <code>VACIO(x)</code> en condiciones y{" "}
+                        <code>VALOR(x; 0)</code> para tomar 0.
+                    </li>
+                    <li>
+                        Redondeo después de <code>;</code>: <code>PROM(C__1:C__3; HALF_UP, 1)</code> (HALF_UP, HALF_DOWN
+                        o TRUNCATE y los decimales). La configuración del periodo redondea además la calificación final.
+                    </li>
+                </ul>
+            </div>
+            <div>
+                <h4 className="mb-1 font-semibold">Funciones</h4>
+                {!help ? (
+                    <span className="text-base-content/50">Cargando...</span>
+                ) : (
+                    <ul className="space-y-1.5">
+                        {help.functions.map((fn) => (
+                            <li key={fn.name}>
+                                <button
+                                    type="button"
+                                    className="link link-hover link-primary font-mono text-xs"
+                                    title={`Insertar ${fn.name}(`}
+                                    onClick={() => onInsert(`${fn.name}(`)}>
+                                    {fn.syntax}
+                                </button>
+                                <div className="text-base-content/70 text-xs">{fn.description}</div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+        </div>
+    );
+}

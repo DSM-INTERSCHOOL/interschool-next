@@ -82,6 +82,8 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
         error,
         saveError,
         savedMessage,
+        formulaWarnings,
+        dismissFormulaWarnings,
     } = capture;
     // Fields shown for every course of the row (remembered in this browser).
     const [fields, setFields] = useState<GradeAttributeKey[]>(DEFAULT_COLUMNS);
@@ -139,6 +141,10 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
 
     // Below the current course: leaves go in the row; the rest are navigated to.
     const below = useMemo(() => (current ? coursesBelow(current) : []), [current]);
+    const studentNames = useMemo(
+        () => new Map(students.map((student) => [student.person_id, student.person_name])),
+        [students],
+    );
     const branches = useMemo(() => below.filter((node) => !isLeaf(node)), [below]);
 
     const { groups, columns } = useMemo(
@@ -308,6 +314,15 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
     };
 
     const teachers = current.course.teachers ?? [];
+    // Taken by blocks: each student's grades come from the block they take.
+    const byBlocks = !!current.course.divisible;
+    const blockOf = new Map(
+        byBlocks
+            ? (capture.sheet?.blocks ?? [])
+                  .filter((row) => row.course_id === current.course.course_id)
+                  .map((row) => [row.person_id, row.block])
+            : [],
+    );
     // A course with nothing below it: no tree to show.
     const singleCourse = tree.root.children.length === 0 && tree.root.records.length === 0;
     // With only the current course in the row, its name over the fields is redundant.
@@ -392,6 +407,37 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                         <div>{savedMessage}</div>
                     </div>
                 )}
+                {formulaWarnings.length > 0 && (
+                    <div className="alert alert-warning mb-3 items-start">
+                        <span className="iconify lucide--alert-triangle size-5"></span>
+                        <div className="flex-1">
+                            <div className="font-medium">
+                                {formulaWarnings.length === 1
+                                    ? "Una calificación calculada con fórmula no se pudo calcular"
+                                    : `${formulaWarnings.length} calificaciones calculadas con fórmula no se pudieron calcular`}
+                                ; quedaron sin calificación hasta que se corrija la fórmula o su configuración:
+                            </div>
+                            <ul className="mt-1 list-disc pl-5 text-sm">
+                                {formulaWarnings.map((warning) => (
+                                    <li key={`${warning.course_id}|${warning.term_id}|${warning.person_id}`}>
+                                        {studentNames.get(warning.person_id) ?? warning.person_id} ·{" "}
+                                        {warning.course_name || warning.subject_id || warning.course_id}
+                                        {warning.group_id ? ` (${warning.group_id})` : ""} · periodo{" "}
+                                        {warning.term_description || warning.term_id}: {warning.message}
+                                        {warning.cleared ? " Se borró la calificación que tenía." : ""}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square"
+                            aria-label="Cerrar"
+                            onClick={dismissFormulaWarnings}>
+                            <span className="iconify lucide--x size-4"></span>
+                        </button>
+                    </div>
+                )}
                 <ErrorAlert message={importError} />
                 <ErrorAlert message={subCourses.error} />
                 {importResult && (
@@ -428,7 +474,17 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
 
                 {/* Course name, with deleting the sub-course on the right */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-lg font-semibold">{current.course.name}</h2>
+                    <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+                        {current.course.name}
+                        {byBlocks && (
+                            <span
+                                className="badge badge-sm badge-soft badge-info gap-1 font-normal"
+                                title="Las calificaciones de esta materia vienen del bloque que toma cada alumno: se capturan en el bloque y se copian aquí.">
+                                <span className="iconify lucide--blocks size-3.5"></span>
+                                Por bloques
+                            </span>
+                        )}
+                    </h2>
                     <div className="flex flex-wrap items-center gap-2">
                         {!readOnly && canDeleteSubCourse(current) && (
                             <button
@@ -683,6 +739,9 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                                         <th rowSpan={oneGroup ? 1 : 2} className="w-10 align-bottom">
                                             #
                                         </th>
+                                        <th rowSpan={oneGroup ? 1 : 2} className="align-bottom">
+                                            Folio
+                                        </th>
                                         <th
                                             rowSpan={oneGroup ? 1 : 2}
                                             className="bg-base-100 sticky left-0 z-30 min-w-56 align-bottom">
@@ -735,12 +794,28 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                                     {students.map((student, rowIndex) => (
                                         <tr key={student.person_id} className="hover:bg-base-200/50">
                                             <td className="text-base-content/60">{rowIndex + 1}</td>
+                                            <td className="text-base-content/60 font-mono text-xs whitespace-nowrap">
+                                                {student.person_id}
+                                            </td>
                                             <td className="bg-base-100 sticky left-0 z-10">
                                                 <div className="flex flex-col">
                                                     <span>{student.person_name}</span>
-                                                    <span className="text-base-content/50 font-mono text-xs">
-                                                        {student.person_id}
-                                                    </span>
+                                                    {byBlocks &&
+                                                        (blockOf.get(student.person_id) ? (
+                                                            <span
+                                                                className="text-info flex items-center gap-1 text-xs"
+                                                                title={`Sus calificaciones vienen del bloque ${blockOf.get(student.person_id)!.name} (${blockOf.get(student.person_id)!.group_id})`}>
+                                                                <span className="iconify lucide--blocks size-3"></span>
+                                                                {blockOf.get(student.person_id)!.name}
+                                                            </span>
+                                                        ) : (
+                                                            <span
+                                                                className="text-warning flex items-center gap-1 text-xs"
+                                                                title="El alumno no tiene bloque: sus calificaciones no vienen de ningún bloque">
+                                                                <span className="iconify lucide--blocks size-3"></span>
+                                                                Sin bloque
+                                                            </span>
+                                                        ))}
                                                 </div>
                                             </td>
                                             {columns.map((column, colIndex) => {
@@ -802,7 +877,7 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                                                                       : "text"
                                                             }
                                                             className={`input input-sm text-center ${inputWidth(column.attribute)} ${
-                                                                issue?.level === "error"
+                                                                issue?.level === "error" || failing
                                                                     ? "input-error"
                                                                     : issue
                                                                       ? "input-warning"

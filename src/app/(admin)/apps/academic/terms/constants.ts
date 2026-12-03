@@ -23,6 +23,9 @@ export const TERM_TYPE_OPTIONS: SelectOption[] = [
     { value: FINAL_TERM_TYPE, label: "Final" },
 ];
 
+// How a calculated term gets its grades.
+export const CALCULATION_MODE_OPTIONS: SelectOption[] = [{ value: "FORMULA", label: "Con una fórmula" }];
+
 export const isCalculatedType = (type?: string | null) => !!type && CALCULATED_TERM_TYPES.includes(type);
 
 // The types of a term created as a dependent (captured).

@@ -71,6 +71,25 @@ export interface GradeConfigRead extends GradeConfigCreate {
     effective_date: string;
     created: string;
     modified: string;
+    modified_by?: string | null;
+    // the last recalculation of the grades it applies to
+    recalculated?: string | null;
+    recalculated_by?: string | null;
+    recalculated_grades?: number | null;
+}
+
+// The grades a config applies to (calculated ones, where it is in force):
+// counted (`dry_run`) or recalculated.
+export interface GradeRecalcResult {
+    grade_config_id: string;
+    courses: number;
+    grades: number;
+    students: number;
+    dry_run: boolean;
+    updated_grades?: number;
+    failed?: number;
+    recalculated?: string;
+    recalculated_by?: string | null;
 }
 
 // A curriculum's own configs (none until one is made) and the general one

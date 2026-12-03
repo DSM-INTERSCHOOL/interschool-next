@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 
 import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
+import { GradeRecalcResult } from "@/interfaces/IGradeConfig";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
-import { createGradeConfig, getGradeConfig, updateGradeConfig } from "@/services/gradeConfig.service";
+import {
+    createGradeConfig,
+    getGradeConfig,
+    recalculateGradeConfig,
+    updateGradeConfig,
+} from "@/services/gradeConfig.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
 import { curriculumEditPath } from "../../curriculums/constants";
@@ -18,6 +24,24 @@ import {
     scopeTo,
     suggestedKey,
 } from "../lib/configForm";
+
+export interface ConfigAudit {
+    created: string;
+    created_by: string | null;
+    modified: string;
+    modified_by: string | null;
+    recalculated: string | null;
+    recalculated_by: string | null;
+    recalculated_grades: number | null;
+}
+
+export interface RecalcState {
+    gradeConfigId: string;
+    phase: "ask" | "running" | "done" | "error";
+    counted: GradeRecalcResult;
+    result?: GradeRecalcResult;
+    error?: string;
+}
 
 // Changing a parent of the scope clears what depends on it.
 const DEPENDENTS: Partial<Record<keyof ConfigForm, (keyof ConfigForm)[]>> = {
@@ -60,6 +84,10 @@ export const useGradeConfigForm = (
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // Who changed it and recalculated its grades last (an edited config).
+    const [audit, setAudit] = useState<ConfigAudit | null>(null);
+    // After saving: recalculate the grades it applies to?
+    const [recalc, setRecalc] = useState<RecalcState | null>(null);
 
     useEffect(() => {
         if (!sourceId) return;
@@ -69,7 +97,18 @@ export const useGradeConfigForm = (
             .then((config) => {
                 if (cancelled) return;
                 const loaded = fromApi(config);
-                if (isEdit) return setForm(loaded);
+                if (isEdit) {
+                    setAudit({
+                        created: config.created,
+                        created_by: config.created_by ?? null,
+                        modified: config.modified,
+                        modified_by: config.modified_by ?? null,
+                        recalculated: config.recalculated ?? null,
+                        recalculated_by: config.recalculated_by ?? null,
+                        recalculated_grades: config.recalculated_grades ?? null,
+                    });
+                    return setForm(loaded);
+                }
                 const inherited = courseId ? !config.course_id : !!curriculumId && !config.curriculum_id;
                 if (inherited) {
                     // The inherited config, copied as its own.
@@ -111,10 +150,11 @@ export const useGradeConfigForm = (
             const { schoolId } = getOrgConfig();
             const userId = personId ? String(personId) : null;
             const fields = fieldsTo(form);
+            let savedId = gradeConfigId ?? "";
             if (gradeConfigId) {
                 await updateGradeConfig({ schoolId, gradeConfigId, dto: { ...fields, modified_by: userId } });
             } else {
-                await createGradeConfig({
+                const created = await createGradeConfig({
                     schoolId,
                     dto: {
                         ...fields,
@@ -124,6 +164,22 @@ export const useGradeConfigForm = (
                         created_by: userId,
                     },
                 });
+                savedId = created.grade_config_id;
+            }
+            // Grades it applies to: ask whether to recalculate them.
+            try {
+                const counted = await recalculateGradeConfig({
+                    schoolId,
+                    gradeConfigId: savedId,
+                    dryRun: true,
+                    personId: userId,
+                });
+                if (counted.grades > 0) {
+                    setRecalc({ gradeConfigId: savedId, phase: "ask", counted });
+                    return;
+                }
+            } catch {
+                // Saved: without the count, it is recalculated when grades change.
             }
             router.push(configReturnPath(form));
         } catch (err) {
@@ -131,6 +187,31 @@ export const useGradeConfigForm = (
         } finally {
             setSaveLoading(false);
         }
+    };
+
+    const runRecalc = async () => {
+        if (!recalc) return;
+        setRecalc({ ...recalc, phase: "running" });
+        try {
+            const result = await recalculateGradeConfig({
+                schoolId: getOrgConfig().schoolId,
+                gradeConfigId: recalc.gradeConfigId,
+                personId: personId ? String(personId) : null,
+            });
+            setRecalc({ ...recalc, phase: "done", result });
+        } catch (err) {
+            setRecalc({
+                ...recalc,
+                phase: "error",
+                error: getApiErrorMessage(err, "No se pudieron recalcular las calificaciones"),
+            });
+        }
+    };
+
+    // Leaves the form (recalculated or not: the config is saved).
+    const finishSave = () => {
+        setRecalc(null);
+        router.push(configReturnPath(form));
     };
 
     return {
@@ -145,5 +226,9 @@ export const useGradeConfigForm = (
         error,
         saveError,
         handleSave,
+        audit,
+        recalc,
+        runRecalc,
+        finishSave,
     };
 };

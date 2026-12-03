@@ -16,6 +16,10 @@ export interface TermFields {
     is_final?: boolean; // older data, no longer used: the type FINAL says it
     academic_program_id?: string | null;
     academic_modality_id?: string | null;
+    // How a calculated term gets its grades: SUBPERIODOS (or none), from its
+    // sub-terms; FORMULA, with a formula of the catalog (formula_id).
+    calculation_mode?: "SUBPERIODOS" | "FORMULA" | null;
+    formula_id?: string | null;
     modified_by?: string | null;
 }
 
@@ -40,6 +44,8 @@ export interface TermRelationData {
     grade_attributes: string[];
     aggregation_types: string[];
     weights: number[];
+    // A sub-term of a term in formula mode: one its formula reads.
+    formula?: boolean | null;
 }
 
 export interface SubTermRead {

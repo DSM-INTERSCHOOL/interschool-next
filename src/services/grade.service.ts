@@ -1,5 +1,5 @@
 import { CoursePage } from "@/interfaces/IAcademicCatalog";
-import { GradeCreate, GradeRead, GradeSheet, SheetCourse } from "@/interfaces/IGrade";
+import { GradeCreate, GradeRead, GradeSheet, SheetCourse, StudentGradeReport } from "@/interfaces/IGrade";
 
 import courseApi from "./courseApi";
 
@@ -29,20 +29,36 @@ export interface GradeSaveStatus {
     message: string;
 }
 
+// A grade of a term calculated with a formula that the formula couldn't
+// calculate while propagating (its grade was deleted when `cleared`).
+export interface FormulaWarning {
+    course_id: string;
+    course_name?: string | null;
+    subject_id?: string | null;
+    group_id?: string | null;
+    term_id: string;
+    term_description?: string | null;
+    person_id: string;
+    message: string;
+    cleared: boolean;
+}
+
 // Creates or updates the grades (one course and term per call). Returns the
 // status of each grade sent (invalid ones say why). `propagate` also
-// recomputes the grades of the parent courses, up to the root.
+// recomputes the grades of the parent courses, up to the root, and of the
+// terms calculated from them (with the formulas that failed).
 export const saveGrades = async ({
     schoolId,
     grades,
     propagate = false,
-}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<GradeSaveStatus[]> => {
-    const response = await courseApi.post<CoursePage<GradeRead> & { statuses?: GradeSaveStatus[] }>(
-        `/${schoolId}/grades`,
-        grades,
-        { params: propagate ? { propagate: true } : undefined },
-    );
-    return response.data.statuses ?? [];
+}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<{
+    statuses: GradeSaveStatus[];
+    formulaWarnings: FormulaWarning[];
+}> => {
+    const response = await courseApi.post<
+        CoursePage<GradeRead> & { statuses?: GradeSaveStatus[]; formula_warnings?: FormulaWarning[] }
+    >(`/${schoolId}/grades`, grades, { params: propagate ? { propagate: true } : undefined });
+    return { statuses: response.data.statuses ?? [], formulaWarnings: response.data.formula_warnings ?? [] };
 };
 
 export const deleteGrade = async ({ schoolId, gradeId }: ServiceArgs & { gradeId: string }): Promise<void> => {
@@ -131,5 +147,17 @@ export const deleteSubCourse = async ({
     const response = await courseApi.delete<SubCourseDeletion>(
         `${coursePath(schoolId, parentCourseId)}/sub-courses/${encodeURIComponent(childCourseId)}`,
     );
+    return response.data;
+};
+
+// A student's grades in a year, with the courses and terms they belong to.
+export const getStudentGradeReport = async ({
+    schoolId,
+    personId,
+    academicYearId,
+}: ServiceArgs & { personId: string; academicYearId: string }): Promise<StudentGradeReport> => {
+    const response = await courseApi.get<StudentGradeReport>(`/${schoolId}/persons/${personId}/grade-report`, {
+        params: { academic_year_id: academicYearId },
+    });
     return response.data;
 };

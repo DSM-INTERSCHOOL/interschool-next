@@ -6,7 +6,14 @@ import { GradeCreate, GradeSheet } from "@/interfaces/IGrade";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getCurriculum } from "@/services/curriculum.service";
-import { deleteGrade, deleteOwnGrades, deleteSubGrades, getGradeSheet, saveGrades } from "@/services/grade.service";
+import {
+    FormulaWarning,
+    deleteGrade,
+    deleteOwnGrades,
+    deleteSubGrades,
+    getGradeSheet,
+    saveGrades,
+} from "@/services/grade.service";
 
 import { GradeFileError, ParsedGradeFile } from "../lib/gradeFile";
 import { MarkFormat, markFormat, markPayload } from "../lib/gradeFormat";
@@ -55,6 +62,8 @@ export const useGradeCapture = (courseId: string, termId: string) => {
     const [error, setError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
+    // The calculated grades the formulas of their terms couldn't calculate.
+    const [formulaWarnings, setFormulaWarnings] = useState<FormulaWarning[]>([]);
     const requestSeq = useRef(0);
 
     const load = useCallback(
@@ -271,6 +280,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             setSaving(true);
             setSaveError(null);
             setSavedMessage(null);
+            setFormulaWarnings([]);
             const { schoolId } = getOrgConfig();
             const byCourse = new Map<string, string[]>();
             dirtyKeys.forEach((key) => {
@@ -281,6 +291,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             let saved = 0;
             let rejected = 0;
             const reasons = new Set<string>();
+            const warnings = new Map<string, FormulaWarning>();
             // One course at a time (deepest first), so each recalculation of a
             // parent sees the children already saved.
             const ordered = [...byCourse.entries()].sort(
@@ -323,7 +334,14 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                         // a letter or special mark goes in mark_letter
                         ...markPayload(values.mark),
                     }));
-                    const result = await saveGrades({ schoolId, grades: payload, propagate: true });
+                    const { statuses: result, formulaWarnings: failed } = await saveGrades({
+                        schoolId,
+                        grades: payload,
+                        propagate: true,
+                    });
+                    failed.forEach((warning) =>
+                        warnings.set(`${warning.course_id}|${warning.term_id}|${warning.person_id}`, warning),
+                    );
                     const sent = new Set(toSave.map(({ personId }) => personId));
                     const invalidStatuses = result.filter(
                         (status) => sent.has(status.person_id) && status.status === "invalid",
@@ -336,6 +354,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                 saved += toDelete.length;
             }
             await load(true);
+            setFormulaWarnings([...warnings.values()]);
             setSavedMessage(
                 rejected > 0
                     ? `Se guardaron ${saved} calificaciones; ${rejected} no se aceptaron: ${[...reasons].join("; ")}`
@@ -432,6 +451,8 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         error,
         saveError,
         savedMessage,
+        formulaWarnings,
+        dismissFormulaWarnings: () => setFormulaWarnings([]),
         // A success message from an action outside the hook (e.g. sub-courses).
         showMessage: setSavedMessage,
         reload: () => load(true),

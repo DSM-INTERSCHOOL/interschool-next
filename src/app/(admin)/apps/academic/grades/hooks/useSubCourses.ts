@@ -18,7 +18,7 @@ import { GradeCapture } from "./useGradeCapture";
 
 // Sub-courses the capture adds and deletes: they only organize how a course
 // is graded. Other types (sub-subjects...) are managed from the group.
-export const SUB_COURSE_TYPES = ["EVALUACION_CONTINUA", "ASPECTO", "REGISTRO"];
+export const SUB_COURSE_TYPES = ["EVALUACION_CONTINUA", "ASPECTO", "HABILIDAD", "REGISTRO"];
 
 export const subCourseTypesLabel = SUB_COURSE_TYPES.map(subjectTypeLabel)
     .join(", ")
@@ -38,6 +38,7 @@ const NOUNS: Record<string, { article: string; one: string; many: string }> = {
     REGISTRO: { article: "el", one: "registro", many: "registros" },
     EVALUACION_CONTINUA: { article: "la", one: "evaluación continua", many: "evaluaciones continuas" },
     ASPECTO: { article: "el", one: "aspecto", many: "aspectos" },
+    HABILIDAD: { article: "la", one: "habilidad", many: "habilidades" },
 };
 
 export const describeSubCourse = (node: SheetNode) => {

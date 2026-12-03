@@ -149,12 +149,12 @@ export const isEditable = (mode: CaptureMode) => mode === "direct";
 export type CellIssue = { level: "error" | "warning"; message: string } | null;
 
 // Mark: as the course's format says (letters, special marks, its scale).
-// Absences: a whole number >= 0.
+// Absences: a whole number >= 0 (stored ones may come as "5.0").
 export const checkCell = (key: GradeAttributeKey, raw: string, format: MarkFormat | null): CellIssue => {
     const value = raw.trim();
     if (!value) return null;
     if (key === "mark" && format) return checkMark(format, value);
-    if (key === "absence" && !/^\d+$/.test(value)) return { level: "error", message: "Debe ser un entero ≥ 0" };
+    if (key === "absence" && !/^\d+(\.0+)?$/.test(value)) return { level: "error", message: "Debe ser un entero ≥ 0" };
     return null;
 };
 

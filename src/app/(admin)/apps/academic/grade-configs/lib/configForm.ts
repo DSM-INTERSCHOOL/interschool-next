@@ -442,9 +442,11 @@ export const captureDecimalsText = (value: string) => {
     return decimals === 0 ? "enteros" : `con ${decimals} decimal${decimals === 1 ? "" : "es"}`;
 };
 
+// "redondear .5 hacia arriba a 0 dec.": which way a half goes matters (9.5
+// is 10 or 9), so it is part of the summary.
 export const roundingText = (settings: SettingsForm) =>
     `${labelOf(ROUNDING_OPTIONS, settings.rounding_operation)
-        .replace(/ \(.*\)/, "")
+        .replace(/ \((.*)\)/, " $1")
         .toLowerCase()} a ${settings.rounding_decimals} dec.`;
 
 export const displayText = (settings: SettingsForm) =>

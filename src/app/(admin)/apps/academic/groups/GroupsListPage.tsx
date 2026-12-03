@@ -97,7 +97,7 @@ export default function GroupsListPage() {
             <div className="mt-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
-                        <div className="mb-4 flex justify-end">
+                        <div className="mb-4 flex justify-end gap-2">
                             <button
                                 className="btn btn-primary"
                                 onClick={() => {
@@ -109,22 +109,6 @@ export default function GroupsListPage() {
                             </button>
                         </div>
                         <div className="mb-2 grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
-                            <div className="form-control">
-                                <label className="label">
-                                    <span className="label-text">Buscar</span>
-                                </label>
-                                <label className="input flex w-full items-center gap-2">
-                                    <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
-                                    <input
-                                        type="text"
-                                        placeholder="Clave o etiqueta"
-                                        className="grow"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-                                    />
-                                </label>
-                            </div>
                             <SelectField
                                 label="Nivel"
                                 value={stageKey}
@@ -141,6 +125,22 @@ export default function GroupsListPage() {
                                     onChange={changeNarrowing}
                                 />
                             )}
+                            <div className="form-control md:col-start-3 xl:col-start-5">
+                                <label className="label">
+                                    <span className="label-text">Buscar</span>
+                                </label>
+                                <label className="input flex w-full items-center gap-2">
+                                    <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
+                                    <input
+                                        type="text"
+                                        placeholder="Clave o etiqueta"
+                                        className="grow"
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                        onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                                    />
+                                </label>
+                            </div>
                         </div>
 
                         <ErrorAlert message={coreGroups.error} />

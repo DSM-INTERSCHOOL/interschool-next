@@ -70,7 +70,14 @@ export function CourseTreePanel({ capture }: CourseTreePanelProps) {
                         type="button"
                         className={`min-w-0 flex-1 truncate py-1.5 text-left text-sm ${ignored ? "text-base-content/40" : ""}`}
                         onClick={() => navigate(id)}
-                        title={type ? `${node.course.name} · ${subjectTypeLabel(type)}` : node.course.name}>
+                        title={`${node.course.subject_id ? `${node.course.subject_id} · ` : ""}${node.course.name}${
+                            type ? ` · ${subjectTypeLabel(type)}` : ""
+                        }`}>
+                        {node.course.subject_id && (
+                            <span className="text-base-content/50 mr-1.5 font-mono text-xs">
+                                {node.course.subject_id}
+                            </span>
+                        )}
                         {node.course.name}
                     </button>
                     {type && (

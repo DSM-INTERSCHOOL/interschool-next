@@ -31,7 +31,16 @@ const Item = ({ label, children }: { label: string; children: React.ReactNode })
 
 // The student's group enrollment in the academic year (core): placement and
 // enrollment data.
-export function GroupEnrollmentDetails({ enrollment, yearValue }: { enrollment: GroupStudent; yearValue: string }) {
+export function GroupEnrollmentDetails({
+    enrollment,
+    yearValue,
+    showContact = true,
+}: {
+    enrollment: GroupStudent;
+    yearValue: string;
+    // the student's id (matrícula) and email
+    showContact?: boolean;
+}) {
     const groupKey = enrollment.academic_group_key ?? "";
     return (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
@@ -65,8 +74,10 @@ export function GroupEnrollmentDetails({ enrollment, yearValue }: { enrollment: 
             </Item>
             <Item label="Fecha de inscripción">{formatDate(enrollment.enrollment_date)}</Item>
             {enrollment.curriculum_id && <Item label="Plan de estudios">{enrollment.curriculum_id}</Item>}
-            <Item label="Matrícula">{enrollment.legacy_person_id || enrollment.person_internal_id}</Item>
-            {enrollment.email && <Item label="Correo">{enrollment.email}</Item>}
+            {showContact && (
+                <Item label="Matrícula">{enrollment.legacy_person_id || enrollment.person_internal_id}</Item>
+            )}
+            {showContact && enrollment.email && <Item label="Correo">{enrollment.email}</Item>}
         </dl>
     );
 }

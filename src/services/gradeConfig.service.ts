@@ -4,6 +4,7 @@ import {
     GradeConfigCreate,
     GradeConfigFields,
     GradeConfigRead,
+    GradeRecalcResult,
 } from "@/interfaces/IGradeConfig";
 
 import courseApi from "./courseApi";
@@ -87,6 +88,22 @@ export const getCourseGradeConfigs = async ({
 }: ServiceArgs & { courseId: string }): Promise<CourseGradeConfigs> => {
     const response = await courseApi.get<CourseGradeConfigs>(
         `/${schoolId}/courses/${encodeURIComponent(courseId)}/grade-configs`,
+    );
+    return response.data;
+};
+
+// Recalculates the grades the config applies to (`dryRun`: only counts them).
+// Who asks is stored on the config and on the grades.
+export const recalculateGradeConfig = async ({
+    schoolId,
+    gradeConfigId,
+    dryRun = false,
+    personId,
+}: ServiceArgs & { gradeConfigId: string; dryRun?: boolean; personId: string | null }): Promise<GradeRecalcResult> => {
+    const response = await courseApi.post<GradeRecalcResult>(
+        `${configPath(schoolId, gradeConfigId)}/recalculate`,
+        { person_id: personId },
+        { params: { dry_run: dryRun } },
     );
     return response.data;
 };

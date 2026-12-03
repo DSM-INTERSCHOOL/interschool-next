@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
+import { FormulaRead } from "@/interfaces/IFormula";
 import { TermFields, TermKey, TermRead } from "@/interfaces/ITerm";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
+import { getFormulas, recalculateFormulaTerm } from "@/services/formula.service";
 import {
     associateSubTerm,
     createTerm,
@@ -15,6 +17,7 @@ import {
 } from "@/services/term.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
+import { FormulaRecalcState } from "../../formulas/components/FormulaRecalcModal";
 import { fromDateTimeInput, isCalculatedType, termsListPath, toDateInput, toDateTimeInput } from "../constants";
 import {
     SubTermsDefinition,
@@ -42,7 +45,12 @@ export interface TermFormData {
     is_filtered: boolean;
     filter_condition: string;
     filter_formula: string;
+    // Of a calculated term: from its sub-terms, or with a formula of the catalog.
+    calculation_mode: CalculationMode;
+    formula_id: string;
 }
+
+export type CalculationMode = "SUBPERIODOS" | "FORMULA";
 
 const emptyForm = (year = "", stage = ""): TermFormData => ({
     academic_year_id: year,
@@ -61,6 +69,8 @@ const emptyForm = (year = "", stage = ""): TermFormData => ({
     is_filtered: false,
     filter_condition: "",
     filter_formula: "",
+    calculation_mode: "SUBPERIODOS",
+    formula_id: "",
 });
 
 // Changing a parent clears what depends on it.
@@ -93,6 +103,18 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
     const [definition, setDefinition] = useState<SubTermsDefinition>(emptyDefinition);
     const [yearTerms, setYearTerms] = useState<TermRead[]>([]);
     const [yearTermsLoading, setYearTermsLoading] = useState(false);
+    // The catalog of formulas; after saving in formula mode, the recalculation offered.
+    const [formulas, setFormulas] = useState<FormulaRead[]>([]);
+    const [recalc, setRecalc] = useState<FormulaRecalcState | null>(null);
+    const [savedKey, setSavedKey] = useState<TermKey | null>(null);
+
+    const reloadFormulas = () =>
+        getFormulas({ schoolId: getOrgConfig().schoolId })
+            .then(setFormulas)
+            .catch(() => undefined);
+    useEffect(() => {
+        reloadFormulas();
+    }, []);
 
     useEffect(() => {
         if (!academicYearId || !academicStageId || !termId) return;
@@ -105,7 +127,9 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         ])
             .then(([term, subTerms]) => {
                 if (cancelled) return;
-                const loaded = definitionFromApi(subTerms);
+                // In formula mode its sub-terms are those its formula reads (kept by the API).
+                const byFormula = term.calculation_mode === "FORMULA";
+                const loaded = byFormula ? emptyDefinition() : definitionFromApi(subTerms);
                 setSavedDefinition(loaded);
                 setDefinition(loaded);
                 setFormData({
@@ -125,6 +149,8 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                     is_filtered: !!term.is_filtered,
                     filter_condition: term.filter_condition ?? "",
                     filter_formula: term.filter_formula ?? "",
+                    calculation_mode: term.calculation_mode === "FORMULA" ? "FORMULA" : "SUBPERIODOS",
+                    formula_id: term.formula_id ?? "",
                 });
             })
             .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Error al cargar el periodo")))
@@ -157,6 +183,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
 
     // A result or final term: calculated from its dependents.
     const isResult = isCalculatedType(formData.type);
+    const byFormula = isResult && formData.calculation_mode === "FORMULA";
 
     const updateFormField = <K extends keyof TermFormData>(field: K, value: TermFormData[K]) =>
         setFormData((prev) => {
@@ -186,7 +213,9 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
             formData.attendance_end_date < formData.attendance_start_date
         )
             return "El fin de asistencia no puede ser anterior al inicio";
-        if (isResult) {
+        if (byFormula) {
+            if (!formData.formula_id) return "Elige la fórmula con la que se calcula el periodo";
+        } else if (isResult) {
             const problem = checkDefinition(definition);
             if (problem) return problem;
             const ownKey = termId ?? formData.term_id.trim();
@@ -234,6 +263,38 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
             await associateSubTerm({ schoolId, ...key, subTermId, payload });
     };
 
+    const listPath = () => termsListPath(formData.academic_year_id, formData.academic_stage_id);
+
+    // Saved in formula mode: its grades can be calculated now with the formula.
+    const offerRecalc = async (key: TermKey) => {
+        const counted = await recalculateFormulaTerm({ schoolId: getOrgConfig().schoolId, ...key, dryRun: true }).catch(
+            () => null,
+        );
+        if (!counted || counted.evaluated === 0) {
+            router.push(listPath());
+            return;
+        }
+        setSavedKey(key);
+        setRecalc({ phase: "ask", saved: "El periodo se guardó", evaluated: counted.evaluated, terms: 1 });
+    };
+
+    const runRecalc = async () => {
+        if (!savedKey || !recalc) return;
+        setRecalc({ ...recalc, phase: "running" });
+        try {
+            const result = await recalculateFormulaTerm({ schoolId: getOrgConfig().schoolId, ...savedKey });
+            setRecalc({
+                ...recalc,
+                phase: "done",
+                result: { saved: result.saved ?? 0, failed: result.failed ?? 0, errors: result.errors ?? [] },
+            });
+        } catch (err) {
+            setRecalc({ ...recalc, phase: "error", error: getApiErrorMessage(err, "Error al recalcular") });
+        }
+    };
+
+    const finishRecalc = () => router.push(listPath());
+
     const handleSave = async () => {
         const problem = validate();
         setSaveError(problem);
@@ -256,6 +317,8 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                 is_filtered: formData.is_filtered,
                 filter_condition: formData.is_filtered ? orNull(formData.filter_condition) : null,
                 filter_formula: formData.is_filtered ? orNull(formData.filter_formula) : null,
+                calculation_mode: isResult ? formData.calculation_mode : null,
+                formula_id: byFormula ? formData.formula_id : null,
                 modified_by: userId,
             };
             let key = termKey;
@@ -278,6 +341,11 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                     academicStageId: formData.academic_stage_id,
                     termId: formData.term_id.trim(),
                 };
+            }
+            if (byFormula) {
+                // Its sub-terms are set by the API from the formula.
+                await offerRecalc(key);
+                return;
             }
             const created = new Set<string>();
             try {
@@ -320,5 +388,11 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         savedDefinition,
         candidates,
         candidatesLoading: yearTermsLoading,
+        byFormula,
+        formulas,
+        reloadFormulas,
+        recalc,
+        runRecalc,
+        finishRecalc,
     };
 };

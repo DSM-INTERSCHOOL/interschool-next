@@ -27,8 +27,9 @@ import {
 import { SUBJECT_TYPE_OPTIONS } from "../subjects/constants";
 import { AddCoursesModal, allCourseIds } from "./components/AddCoursesModal";
 import { ChildCourseModal, ChildCourseTarget } from "./components/ChildCourseModal";
+import { CloneGroupModal } from "./components/CloneGroupModal";
 import { CourseFormModal, CourseFormTarget } from "./components/CourseFormModal";
-import { GROUPS_PATH, groupEnrollmentsPath } from "./constants";
+import { GROUPS_PATH, blockLinksPath, groupEnrollmentsPath } from "./constants";
 import { useGroupCourses, useGroupCurriculum, useStageCatalog } from "./hooks";
 
 // A course to delete; `parent` is set for sub-courses.
@@ -79,9 +80,25 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
         loading,
         error,
         reload,
+        siblingsOf,
+        move,
     } = useGroupCourses(groupKey, initialYear);
+    const [moving, setMoving] = useState<string | null>(null);
+
+    const moveCourse = async (course: CourseTreeNode, parent: CourseTreeNode | null, direction: -1 | 1) => {
+        setMoving(course.course_id);
+        setActionError(null);
+        try {
+            await move(course, parent, direction);
+        } catch (err) {
+            setActionError(getApiErrorMessage(err, "No se pudo cambiar el orden"));
+        } finally {
+            setMoving(null);
+        }
+    };
     const [courseTarget, setCourseTarget] = useState<CourseFormTarget | null>(null);
     const [addOpen, setAddOpen] = useState(false);
+    const [cloneOpen, setCloneOpen] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [childTarget, setChildTarget] = useState<ChildCourseTarget | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -224,54 +241,34 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
 
     return (
         <>
-            <PageTitle title={`Materias del grupo ${groupKey}`} />
+            <div>
+                <h3 className="text-lg font-medium">
+                    Materias del grupo {groupKey}
+                    {group?.label && group.label !== groupKey && (
+                        <span className="text-base-content/60 font-normal"> · {group.label}</span>
+                    )}
+                </h3>
+                <p className="text-base-content/70 text-sm">
+                    {group?.academic_stage?.description ?? "…"}
+                    {group?.program_year && <> · Grado {group.program_year.description}</>}
+                </p>
+            </div>
             <div className="mt-6 space-y-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
                         <div className="flex flex-wrap items-end justify-between gap-4">
-                            <div className="flex flex-wrap items-end gap-6">
-                                <div>
-                                    <Link href={GROUPS_PATH} className="link link-hover text-sm">
-                                        ← Grupos
-                                    </Link>
-                                    <h2 className="text-lg font-semibold">
-                                        {groupKey}
-                                        {group?.label && group.label !== groupKey && (
-                                            <span className="text-base-content/60 font-normal"> · {group.label}</span>
-                                        )}
-                                    </h2>
-                                    <p className="text-base-content/70 text-sm">
-                                        {group?.academic_stage?.description ?? "…"}
-                                        {group?.program_year && <> · Grado {group.program_year.description}</>}
-                                    </p>
-                                </div>
-                                <SelectField
-                                    label="Ciclo escolar"
-                                    value={academicYearId}
-                                    options={years}
-                                    onChange={setAcademicYearId}
-                                    placeholder="Selecciona un ciclo"
-                                    className="w-64"
-                                />
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                <Link
-                                    href={groupEnrollmentsPath({ groupKey, stageKey, academicYearId })}
-                                    className="btn btn-outline">
-                                    <span className="iconify lucide--user-plus size-5"></span>
-                                    Inscripciones
-                                </Link>
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={() => {
-                                        setMessage(null);
-                                        setAddOpen(true);
-                                    }}
-                                    disabled={!group || !academicYearId}>
-                                    <span className="iconify lucide--plus size-5"></span>
-                                    Agregar materia
-                                </button>
-                            </div>
+                            <SelectField
+                                label="Ciclo escolar"
+                                value={academicYearId}
+                                options={years}
+                                onChange={setAcademicYearId}
+                                placeholder="Selecciona un ciclo"
+                                className="w-64"
+                            />
+                            <Link href={GROUPS_PATH} className="btn btn-ghost">
+                                <span className="iconify lucide--arrow-left size-4"></span>
+                                Regresar
+                            </Link>
                         </div>
                     </div>
                 </div>
@@ -311,18 +308,46 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                             </div>
                         )}
 
-                        {hasChildren && (
-                            <div className="mb-2 flex justify-end gap-2">
-                                <button className="btn btn-ghost btn-sm" onClick={expandAll}>
-                                    <span className="iconify lucide--chevrons-down size-4"></span>
-                                    Expandir todo
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() => {
+                                        setMessage(null);
+                                        setAddOpen(true);
+                                    }}
+                                    disabled={!group || !academicYearId}>
+                                    <span className="iconify lucide--plus size-4"></span>
+                                    Agregar materia
                                 </button>
-                                <button className="btn btn-ghost btn-sm" onClick={collapseAll}>
-                                    <span className="iconify lucide--chevrons-up size-4"></span>
-                                    Contraer todo
+                                <Link
+                                    href={groupEnrollmentsPath({ groupKey, stageKey, academicYearId })}
+                                    className="btn btn-outline btn-sm">
+                                    <span className="iconify lucide--user-plus size-4"></span>
+                                    Inscripciones
+                                </Link>
+                                <button
+                                    className="btn btn-outline btn-sm"
+                                    onClick={() => setCloneOpen(true)}
+                                    disabled={!group || !academicYearId || roots.length === 0}
+                                    title={roots.length === 0 ? "El grupo no tiene materias en este ciclo" : undefined}>
+                                    <span className="iconify lucide--copy size-4"></span>
+                                    Clonar
                                 </button>
                             </div>
-                        )}
+                            {hasChildren && (
+                                <div className="flex gap-2">
+                                    <button className="btn btn-ghost btn-sm" onClick={expandAll}>
+                                        <span className="iconify lucide--chevrons-down size-4"></span>
+                                        Expandir todo
+                                    </button>
+                                    <button className="btn btn-ghost btn-sm" onClick={collapseAll}>
+                                        <span className="iconify lucide--chevrons-up size-4"></span>
+                                        Contraer todo
+                                    </button>
+                                </div>
+                            )}
+                        </div>
 
                         {loading ? (
                             <div className="flex justify-center py-16">
@@ -338,9 +363,9 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                 <table className="table-zebra table w-full">
                                     <thead>
                                         <tr>
-                                            <th className="w-12 text-center">#</th>
-                                            <th>Materia</th>
+                                            <th className="w-20 text-center">Posición</th>
                                             <th>Clave</th>
+                                            <th>Materia</th>
                                             <th>Tipo</th>
                                             <th>Profesor</th>
                                             <th className="text-center">Inscritos</th>
@@ -354,8 +379,55 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                             const courseTeachers = teachers.get(course.course_id) ?? [];
                                             return (
                                                 <tr key={`${parent?.course_id ?? ""}>${course.course_id}`}>
-                                                    <td className="text-base-content/60 text-center">
-                                                        {depth === 0 ? (course.position ?? "—") : ""}
+                                                    <td className="text-center whitespace-nowrap">
+                                                        {(() => {
+                                                            const siblings = siblingsOf(course, parent);
+                                                            const index = siblings.findIndex(
+                                                                (sibling) => sibling.course_id === course.course_id,
+                                                            );
+                                                            const busy = moving !== null;
+                                                            return (
+                                                                <div className="flex items-center justify-center gap-0.5">
+                                                                    <span className="text-base-content/60 w-6 text-right">
+                                                                        {course.position ?? "—"}
+                                                                    </span>
+                                                                    {index >= 0 && siblings.length > 1 && (
+                                                                        <>
+                                                                            <button
+                                                                                className="btn btn-ghost btn-xs btn-square"
+                                                                                onClick={() =>
+                                                                                    moveCourse(course, parent, -1)
+                                                                                }
+                                                                                disabled={busy || index === 0}
+                                                                                title="Subir"
+                                                                                aria-label={`Subir ${course.name}`}>
+                                                                                <span className="iconify lucide--arrow-up size-3.5"></span>
+                                                                            </button>
+                                                                            <button
+                                                                                className="btn btn-ghost btn-xs btn-square"
+                                                                                onClick={() =>
+                                                                                    moveCourse(course, parent, 1)
+                                                                                }
+                                                                                disabled={
+                                                                                    busy ||
+                                                                                    index === siblings.length - 1
+                                                                                }
+                                                                                title="Bajar"
+                                                                                aria-label={`Bajar ${course.name}`}>
+                                                                                {moving === course.course_id ? (
+                                                                                    <span className="loading loading-spinner loading-xs"></span>
+                                                                                ) : (
+                                                                                    <span className="iconify lucide--arrow-down size-3.5"></span>
+                                                                                )}
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </td>
+                                                    <td className="font-mono text-sm whitespace-nowrap">
+                                                        {courseKey(course)}
                                                     </td>
                                                     <td className="min-w-64">
                                                         <div
@@ -387,13 +459,10 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                                             )}
                                                             {course.divisible && (
                                                                 <span className="badge badge-info badge-sm badge-soft">
-                                                                    Divisible
+                                                                    Por bloques
                                                                 </span>
                                                             )}
                                                         </div>
-                                                    </td>
-                                                    <td className="font-mono text-sm whitespace-nowrap">
-                                                        {courseKey(course)}
                                                     </td>
                                                     <td className="whitespace-nowrap">
                                                         {typeLabel(course.subject_type)}
@@ -429,6 +498,18 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                                     </td>
                                                     <td>
                                                         <div className="flex justify-end gap-1">
+                                                            {(course.divisible || course.subject_type === "BLOQUE") && (
+                                                                <Link
+                                                                    href={blockLinksPath(course.course_id)}
+                                                                    className="btn btn-ghost btn-xs"
+                                                                    title={
+                                                                        course.divisible
+                                                                            ? "Bloques de los alumnos"
+                                                                            : "Alumnos del bloque"
+                                                                    }>
+                                                                    <span className="iconify lucide--blocks size-4"></span>
+                                                                </Link>
+                                                            )}
                                                             {!isRecord(course) && (
                                                                 <button
                                                                     className="btn btn-ghost btn-xs"
@@ -519,6 +600,22 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                     modalityKeys={coreGroups.modalityKeys}
                     onClose={() => setAddOpen(false)}
                     onAdded={afterAdd}
+                />
+            )}
+            {group && (
+                <CloneGroupModal
+                    isOpen={cloneOpen}
+                    group={group}
+                    academicYearId={academicYearId}
+                    subjectCount={roots.length}
+                    allGroups={coreGroups.allGroups}
+                    years={years}
+                    programKeys={coreGroups.programKeys}
+                    modalityKeys={coreGroups.modalityKeys}
+                    onClose={() => {
+                        setCloneOpen(false);
+                        reload();
+                    }}
                 />
             )}
             <CourseFormModal target={courseTarget} onClose={() => setCourseTarget(null)} onSaved={afterSave} />

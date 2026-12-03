@@ -87,43 +87,52 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
             <div className="mt-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                                <select
-                                    className="select select-sm w-full sm:w-44"
-                                    value={academicYearId}
-                                    onChange={(e) => setAcademicYearId(e.target.value)}
-                                    aria-label="Filtrar por ciclo escolar">
-                                    <option value="">Todos los ciclos</option>
-                                    {yearOptions.map((year) => (
-                                        <option key={year.value} value={year.value}>
-                                            {year.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <select
-                                    className="select select-sm w-full sm:w-48"
-                                    value={academicStageId}
-                                    onChange={(e) => setAcademicStageId(e.target.value)}
-                                    aria-label="Filtrar por nivel académico">
-                                    <option value="">Todos los niveles</option>
-                                    {stages.map((stage) => (
-                                        <option key={stage.value} value={stage.value}>
-                                            {stage.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <label className="input input-sm flex w-full items-center gap-2 sm:w-64">
-                                    <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
-                                    <input
-                                        type="text"
-                                        placeholder="Buscar por clave o descripción"
-                                        className="grow"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-                                    />
-                                </label>
+                        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+                            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+                                <div className="flex w-full flex-col gap-1 sm:w-44">
+                                    <span className="text-base-content/70 text-sm">Ciclo escolar</span>
+                                    <select
+                                        className="select select-sm w-full sm:w-44"
+                                        value={academicYearId}
+                                        onChange={(e) => setAcademicYearId(e.target.value)}
+                                        aria-label="Filtrar por ciclo escolar">
+                                        <option value="">Todos los ciclos</option>
+                                        {yearOptions.map((year) => (
+                                            <option key={year.value} value={year.value}>
+                                                {year.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="flex w-full flex-col gap-1 sm:w-48">
+                                    <span className="text-base-content/70 text-sm">Nivel</span>
+                                    <select
+                                        className="select select-sm w-full sm:w-48"
+                                        value={academicStageId}
+                                        onChange={(e) => setAcademicStageId(e.target.value)}
+                                        aria-label="Filtrar por nivel académico">
+                                        <option value="">Todos los niveles</option>
+                                        {stages.map((stage) => (
+                                            <option key={stage.value} value={stage.value}>
+                                                {stage.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="flex w-full flex-col gap-1 sm:w-64">
+                                    <span className="text-base-content/70 text-sm">Buscar</span>
+                                    <label className="input input-sm flex w-full items-center gap-2 sm:w-64">
+                                        <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
+                                        <input
+                                            type="text"
+                                            placeholder="Buscar por clave o descripción"
+                                            className="grow"
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                            onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                                        />
+                                    </label>
+                                </div>
                             </div>
                             <Link href={termCreatePath(academicYearId, academicStageId)} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
@@ -146,9 +155,9 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                         <thead>
                                             <tr>
                                                 <th>Ciclo</th>
-                                                <th>Nivel</th>
                                                 <th>Clave</th>
                                                 <th>Descripción</th>
+                                                <th>Nivel</th>
                                                 <th>Programa</th>
                                                 <th>Tipo</th>
                                                 <th>Estado</th>
@@ -172,11 +181,11 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                                     <tr
                                                         key={`${term.academic_year_id}-${term.academic_stage_id}-${term.term_id}`}>
                                                         <td className="whitespace-nowrap">{term.academic_year_id}</td>
+                                                        <td className="font-mono text-sm">{term.term_id}</td>
+                                                        <td className="min-w-32">{term.description || "—"}</td>
                                                         <td className="whitespace-nowrap">
                                                             {stageLabel(term.academic_stage_id)}
                                                         </td>
-                                                        <td className="font-mono text-sm">{term.term_id}</td>
-                                                        <td className="min-w-32">{term.description || "—"}</td>
                                                         <td className="whitespace-nowrap">
                                                             {programLabel(term.academic_program_id)}
                                                         </td>

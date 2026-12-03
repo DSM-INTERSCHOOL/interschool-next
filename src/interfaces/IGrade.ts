@@ -84,6 +84,8 @@ export interface SheetCourse {
     is_root?: boolean | null;
     teachers?: { person_id: string; name: string }[];
     grade_format?: CourseGradeFormat;
+    // taken by blocks: each student's grades come from the block they take
+    divisible?: boolean | null;
 }
 
 export interface SheetRelation {
@@ -119,4 +121,65 @@ export interface GradeSheet {
     relations: SheetRelation[];
     students: SheetStudent[];
     grades: SheetGrade[];
+    // courses taken by blocks: the block each student takes for them
+    blocks?: SheetBlock[];
+}
+
+export interface SheetBlock {
+    course_id: string;
+    person_id: string;
+    block: { course_id: string; name: string; group_id: string };
+}
+
+// A student's grades in a year: the trees of the courses they're enrolled in,
+// the terms of their stages and their grades.
+export interface ReportCourse {
+    course_id: string;
+    root_id: string;
+    name: string;
+    subject_id: string;
+    subject_type?: string | null;
+    record_number?: number | string | null;
+    position?: number | null;
+    group_id: string;
+    academic_stage_id?: string | null;
+    is_root?: boolean | null;
+    divisible?: boolean | null;
+}
+
+export interface ReportTerm {
+    term_id: string;
+    academic_stage_id: string;
+    description?: string | null;
+    type?: string | null;
+}
+
+export interface ReportGrade {
+    grade_id: string;
+    course_id: string;
+    term_id: string;
+    mark?: string | number | null;
+    mark_letter?: string | null;
+    mark_excluded?: boolean | null;
+    absence?: string | number | null;
+    behavior?: string | number | null;
+    extra1?: string | number | null;
+    extra2?: string | number | null;
+    extra3?: string | number | null;
+    note?: string | null;
+    // what it shows, as its course's config says (number, letter or both)
+    display?: string;
+    // below the passing grade of its scale
+    failing?: boolean;
+}
+
+export interface StudentGradeReport {
+    person_id: string;
+    academic_year_id: string;
+    terms: ReportTerm[];
+    courses: ReportCourse[];
+    relations: { parent_id: string; child_id: string }[];
+    grades: ReportGrade[];
+    // courses taken by blocks: the student's block
+    blocks: { course_id: string; block: { course_id: string; name: string; group_id: string } }[];
 }

@@ -162,36 +162,46 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
                         <ErrorAlert message={yearsError ?? coreGroups.error} />
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-4">
-                            <SelectField
-                                label="Ciclo escolar"
-                                value={academicYearId}
-                                options={years}
-                                onChange={setAcademicYearId}
-                                placeholder="Selecciona un ciclo"
-                            />
-                            <SelectField
-                                label="Nivel"
-                                value={stageKey}
-                                options={stages}
-                                onChange={changeStage}
-                                placeholder="Selecciona un nivel"
-                            />
-                            <GroupNarrowingFields
-                                values={narrowing}
-                                programs={programs}
-                                modalities={modalities}
-                                programYears={programYears}
-                                onChange={changeNarrowing}
-                            />
-                            <SelectField
-                                label="Grupo"
-                                value={groupKey}
-                                options={groupOptions}
-                                onChange={setGroupKey}
-                                placeholder={stageKey ? "Selecciona un grupo" : "Elige primero el nivel"}
-                                disabled={!stageKey}
-                            />
+                        <div className="flex flex-wrap items-end gap-4">
+                            <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-4">
+                                <SelectField
+                                    label="Ciclo escolar"
+                                    value={academicYearId}
+                                    options={years}
+                                    onChange={setAcademicYearId}
+                                    placeholder="Selecciona un ciclo"
+                                />
+                                <SelectField
+                                    label="Nivel"
+                                    value={stageKey}
+                                    options={stages}
+                                    onChange={changeStage}
+                                    placeholder="Selecciona un nivel"
+                                />
+                                <GroupNarrowingFields
+                                    values={narrowing}
+                                    programs={programs}
+                                    modalities={modalities}
+                                    programYears={programYears}
+                                    onChange={changeNarrowing}
+                                />
+                                <SelectField
+                                    label="Grupo"
+                                    value={groupKey}
+                                    options={groupOptions}
+                                    onChange={setGroupKey}
+                                    placeholder={stageKey ? "Selecciona un grupo" : "Elige primero el nivel"}
+                                    disabled={!stageKey}
+                                />
+                            </div>
+                            {ready && (
+                                <Link
+                                    href={groupCoursesPath(groupKey, academicYearId)}
+                                    className="btn btn-ghost ml-auto">
+                                    <span className="iconify lucide--arrow-left size-4"></span>
+                                    Regresar
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -206,11 +216,6 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                     </h2>
                                     <p className="text-base-content/70 text-sm">
                                         {counts.all - counts.outside} alumnos en el grupo · {courseCount} materias
-                                        <Link
-                                            href={groupCoursesPath(groupKey, academicYearId)}
-                                            className="link link-hover ml-2">
-                                            Ver materias del grupo
-                                        </Link>
                                     </p>
                                 </div>
                                 {tab === "students" && pendingInGroup.length > 0 && courseCount > 0 && (

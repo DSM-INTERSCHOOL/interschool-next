@@ -38,6 +38,7 @@ const GROUPS: RouteGroup[] = [
         routes: [
             { label: "Grupos", path: `${BASE}/groups` },
             { label: "Materias del grupo (SE1A, 2023)", path: `${BASE}/groups/SE1A?year=2023` },
+            { label: "Clonar materias de un ciclo a otro (masivo)", path: `${BASE}/course-clones` },
             { label: "Inscripción por grupo (core: ciclo → alumno → grupo)", path: `${BASE}/group-enrollments` },
             { label: "Inscripción por grupo-materia", path: `${BASE}/enrollments` },
             {
@@ -45,6 +46,9 @@ const GROUPS: RouteGroup[] = [
                 path: `${BASE}/enrollments?year=2026&stage=SE&group=SE1A`,
             },
             { label: "Inscripción por alumno", path: `${BASE}/student-enrollments` },
+            { label: "Inscripción Bloque Alumno (materia → bloque)", path: `${BASE}/student-blocks` },
+            { label: "Inscripción Bloque Masiva (ciclo → nivel → filtros)", path: `${BASE}/block-enrollments` },
+            { label: "Calificaciones del alumno (ciclo → alumno)", path: `${BASE}/student-grades` },
         ],
     },
     catalog("Niveles (core)", "stages", "198"),
@@ -60,6 +64,8 @@ const GROUPS: RouteGroup[] = [
             { label: "Periodos (2023, SE)", path: `${BASE}/terms?year=2023&stage=SE` },
             { label: "Crear periodo", path: `${BASE}/terms/create` },
             { label: "Editar periodo (2023 / SE / 1)", path: `${BASE}/terms/1?year=2023&stage=SE` },
+            { label: "Fórmulas de periodos (catálogo)", path: `${BASE}/formulas` },
+            { label: "Nueva fórmula", path: `${BASE}/formulas/create` },
             { label: "Configuración de calificaciones", path: `${BASE}/grade-configs` },
             { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
             { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },

@@ -57,12 +57,36 @@ const DEFAULT_SUBJECT_TYPE = "SUBMATERIA";
 const RECORD_TYPE = "REGISTRO";
 const MAX_RECORDS = 50;
 const recordSuffix = (n: number) => `-R${n}`;
-// Aspects: the list is the stage's aspects in the subject catalog. One captured
-// here belongs to the group only: just its course is created (no catalog
-// subject, no curriculum), keyed like the records with an "A":
-// "{parent course}-A{n}" (subject id "{parent subject}-A{n}").
-const ASPECT_TYPE = "ASPECTO";
-const aspectSuffix = (n: number) => `-A${n}`;
+// Aspects and skills: the list is the stage's ones in the subject catalog. One
+// captured here belongs to the group only: just its course is created (no
+// catalog subject, no curriculum), keyed like the records with a letter:
+// "{parent course}-A{n}" (subject id "{parent subject}-A{n}"), "-H{n}" a skill.
+interface GroupOnlyType {
+    letter: string;
+    one: string; // "aspecto"
+    newLabel: string; // "Nuevo aspecto"
+    many: string; // "aspectos"
+    selected: string; // "seleccionado"
+    ofThe: string; // "del aspecto"
+}
+const GROUP_ONLY_TYPES: Record<string, GroupOnlyType> = {
+    ASPECTO: {
+        letter: "A",
+        one: "aspecto",
+        newLabel: "Nuevo aspecto",
+        many: "aspectos",
+        selected: "seleccionado",
+        ofThe: "del aspecto",
+    },
+    HABILIDAD: {
+        letter: "H",
+        one: "habilidad",
+        newLabel: "Nueva habilidad",
+        many: "habilidades",
+        selected: "seleccionada",
+        ofThe: "de la habilidad",
+    },
+};
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Adds sub-courses under one of the group's courses: pick the subject type,
@@ -217,7 +241,9 @@ export function ChildCourseModal({
     };
 
     const isRecord = subjectType === RECORD_TYPE;
-    const isAspect = subjectType === ASPECT_TYPE;
+    // An aspect or a skill (created for the group only), or null.
+    const groupOnly: GroupOnlyType | null = GROUP_ONLY_TYPES[subjectType] ?? null;
+    const isGroupOnly = !!groupOnly;
 
     // Where the list comes from: the curriculum when it has children of this
     // type under the parent, the catalog otherwise.
@@ -240,7 +266,7 @@ export function ChildCourseModal({
         ) &&
         pendingSubjects.length === 0;
     // Aspects: the capture opens from "Agregar aspecto" above the list.
-    const offerNewSubject = isAspect ? newAspectOpen && !catalogLoading : typeIsEmpty;
+    const offerNewSubject = isGroupOnly ? newAspectOpen && !catalogLoading : typeIsEmpty;
 
     // Records to create: the next free numbers of the parent
     // ("{parent course}-R{n}"), skipping the ones already in the group.
@@ -259,11 +285,14 @@ export function ChildCourseModal({
         return numbers;
     }, [target, recordCountValid, recordTotal, existingCourseIds]);
 
-    // Key of the next aspect created here: the first free "{parent}-A{n}".
+    // Key of the next aspect (skill) created here: the first free
+    // "{parent}-A{n}" ("-H{n}").
+    const groupLetter = groupOnly?.letter;
     const nextAspectId = useMemo(() => {
-        if (target?.mode !== "create") return "";
+        if (target?.mode !== "create" || !groupLetter) return "";
         const base = target.parent.subject_id;
-        const pattern = new RegExp(`^${escapeRegExp(base)}-A(\\d+)$`);
+        const suffix = (n: number) => `-${groupLetter}${n}`;
+        const pattern = new RegExp(`^${escapeRegExp(base)}-${groupLetter}(\\d+)$`);
         const used = new Set(
             [...subjects, ...pendingSubjects]
                 .map((subject) => pattern.exec(subject.subject_id)?.[1])
@@ -271,17 +300,19 @@ export function ChildCourseModal({
                 .map(Number),
         );
         let n = 1;
-        while (used.has(n) || existingCourseIds.has(`${target.parent.course_id}${aspectSuffix(n)}`)) n++;
-        return `${base}${aspectSuffix(n)}`;
-    }, [target, subjects, pendingSubjects, existingCourseIds]);
+        while (used.has(n) || existingCourseIds.has(`${target.parent.course_id}${suffix(n)}`)) n++;
+        return `${base}${suffix(n)}`;
+    }, [target, groupLetter, subjects, pendingSubjects, existingCourseIds]);
 
     // Adds the captured subject to the list, selected. It's created in the
     // catalog when the sub-courses are saved.
     const handleAddPending = () => {
-        const subjectId = isAspect ? nextAspectId : newSubject.id.trim();
+        const subjectId = isGroupOnly ? nextAspectId : newSubject.id.trim();
         const subjectName = newSubject.name.trim();
         if (!subjectId || !subjectName)
-            return setError(isAspect ? "Escribe el nombre del aspecto" : "Escribe la clave y el nombre de la materia");
+            return setError(
+                groupOnly ? `Escribe el nombre ${groupOnly.ofThe}` : "Escribe la clave y el nombre de la materia",
+            );
         if (!stageKey) return setError("El grupo no tiene nivel académico");
         if ([...subjects, ...pendingSubjects].some((subject) => subject.subject_id === subjectId))
             return setError(`Ya existe una materia con la clave ${subjectId}`);
@@ -558,10 +589,10 @@ export function ChildCourseModal({
             setProgress(`Agregando ${i + 1} de ${toAdd.length}: ${subject.subject_name.trim()}`);
             const childCourseId = courseIdFor(subject.subject_id);
             try {
-                // Aspects captured here only get their course: they aren't
-                // added to the subject catalog (nor to the curriculum). Other
-                // captured subjects are created in the catalog first.
-                const groupAspect = pendingIds.has(subject.subject_id) && subject.subject_type === ASPECT_TYPE;
+                // Aspects and skills captured here only get their course: they
+                // aren't added to the subject catalog (nor to the curriculum).
+                // Other captured subjects are created in the catalog first.
+                const groupAspect = pendingIds.has(subject.subject_id) && subject.subject_type in GROUP_ONLY_TYPES;
                 if (pendingIds.has(subject.subject_id) && !groupAspect) {
                     const saved = await createSubject({
                         schoolId,
@@ -618,16 +649,16 @@ export function ChildCourseModal({
     const newSubjectPanel = offerNewSubject && (
         <div className="border-base-300 rounded-box mt-4 border p-4">
             <h4 className="text-sm font-semibold">
-                {isAspect ? "Nuevo aspecto" : `Nueva materia de tipo ${subjectTypeLabel(subjectType)}`}
+                {groupOnly ? groupOnly.newLabel : `Nueva materia de tipo ${subjectTypeLabel(subjectType)}`}
             </h4>
             <p className="text-base-content/60 mt-1 text-xs">
-                {isAspect
-                    ? `Queda en la lista, seleccionado; su curso se crea al dar Agregar. Solo es del grupo: no se agrega a Materias ni al plan de estudios.`
+                {groupOnly
+                    ? `Queda en la lista, ${groupOnly.selected}; su curso se crea al dar Agregar. Solo es del grupo: no se agrega a Materias ni al plan de estudios.`
                     : `Queda en la lista, seleccionada; se crea en el catálogo de materias del nivel ${stageKey} al dar Agregar.`}
             </p>
             <div
-                className={`mt-2 grid grid-cols-1 items-end gap-4 ${isAspect ? "md:grid-cols-[1fr_auto]" : "md:grid-cols-[1fr_2fr_auto]"}`}>
-                {!isAspect && (
+                className={`mt-2 grid grid-cols-1 items-end gap-4 ${isGroupOnly ? "md:grid-cols-[1fr_auto]" : "md:grid-cols-[1fr_2fr_auto]"}`}>
+                {!isGroupOnly && (
                     <TextField
                         label="Clave *"
                         value={newSubject.id}
@@ -640,12 +671,12 @@ export function ChildCourseModal({
                     value={newSubject.name}
                     onChange={(name) => setNewSubject((prev) => ({ ...prev, name }))}
                     disabled={saving}
-                    hint={isAspect ? `Clave: ${nextAspectId}` : undefined}
+                    hint={isGroupOnly ? `Clave: ${nextAspectId}` : undefined}
                 />
                 <button
                     className="btn btn-outline"
                     onClick={handleAddPending}
-                    disabled={saving || (!isAspect && !newSubject.id.trim()) || !newSubject.name.trim()}>
+                    disabled={saving || (!isGroupOnly && !newSubject.id.trim()) || !newSubject.name.trim()}>
                     Añadir a la lista
                 </button>
             </div>
@@ -721,7 +752,7 @@ export function ChildCourseModal({
                                 </div>
                             ) : (
                                 <>
-                                    {isAspect && (
+                                    {isGroupOnly && (
                                         <div className="mt-4 flex justify-end">
                                             <button
                                                 className={`btn ${newAspectOpen ? "btn-ghost" : "btn-primary"}`}
@@ -730,11 +761,11 @@ export function ChildCourseModal({
                                                 disabled={saving || catalogLoading}>
                                                 <span
                                                     className={`iconify size-5 ${newAspectOpen ? "lucide--x" : "lucide--plus"}`}></span>
-                                                {newAspectOpen ? "Cancelar" : "Agregar aspecto"}
+                                                {newAspectOpen ? "Cancelar" : `Agregar ${groupOnly?.one}`}
                                             </button>
                                         </div>
                                     )}
-                                    {isAspect && newSubjectPanel}
+                                    {isGroupOnly && newSubjectPanel}
                                     {!listLoading && (
                                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                             <span className="text-base-content/70">
@@ -768,8 +799,8 @@ export function ChildCourseModal({
                                             loading={listLoading}
                                             disabled={saving}
                                             emptyText={
-                                                typeIsEmpty && isAspect
-                                                    ? "No hay aspectos en el nivel; usa Agregar aspecto."
+                                                typeIsEmpty && groupOnly
+                                                    ? `No hay ${groupOnly.many} en el nivel; usa Agregar ${groupOnly.one}.`
                                                     : typeIsEmpty
                                                       ? `No hay materias de tipo ${subjectTypeLabel(subjectType)} en el nivel; crea una abajo.`
                                                       : subjectType
@@ -778,7 +809,7 @@ export function ChildCourseModal({
                                             }
                                         />
                                     </div>
-                                    {!isAspect && newSubjectPanel}
+                                    {!isGroupOnly && newSubjectPanel}
                                 </>
                             )}
                             <p className="text-base-content/60 mt-1 text-xs">

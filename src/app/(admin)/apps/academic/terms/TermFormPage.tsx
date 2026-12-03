@@ -8,10 +8,13 @@ import { TermKey } from "@/interfaces/ITerm";
 
 import { CheckboxField, ErrorAlert, FormSection, SelectField, TextField } from "../components/FormFields";
 import { RELATION_AGGREGATION_OPTIONS } from "../curriculums/constants";
+import { FormulaRecalcModal } from "../formulas/components/FormulaRecalcModal";
+import { FORMULAS_PATH, formulaCreatePath } from "../formulas/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { SubTermsModal } from "./components/SubTermsModal";
 import {
+    CALCULATION_MODE_OPTIONS,
     TERM_STATUS_OPTIONS,
     TERM_TYPE_OPTIONS,
     isCalculatedType,
@@ -20,7 +23,7 @@ import {
     termsListPath,
 } from "./constants";
 import { TermFormData, useTermForm } from "./hooks";
-import { describeRules, weightedAttributes } from "./lib/subTerms";
+import { activeAttributes, weightSum, weightedAttributes } from "./lib/subTerms";
 
 interface TermFormPageProps {
     termKey?: TermKey;
@@ -44,6 +47,12 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
         savedDefinition,
         candidates,
         candidatesLoading,
+        byFormula,
+        formulas,
+        reloadFormulas,
+        recalc,
+        runRecalc,
+        finishRecalc,
     } = useTermForm(termKey, initialYear, initialStage);
     // The definition modal; `previousType`: the type to go back to when the
     // first definition is cancelled.
@@ -86,7 +95,8 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
     const canDefine = !!formData.academic_year_id && !!formData.academic_stage_id;
 
     const changeType = (value: string) => {
-        if (isCalculatedType(value) && !isResult) {
+        // In formula mode there are no dependents to define.
+        if (isCalculatedType(value) && !isResult && formData.calculation_mode !== "FORMULA") {
             setPreviousType(formData.type);
             updateFormField("type", value);
             setDefining(true);
@@ -100,12 +110,28 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
         if (previousType !== null && !definition.dependents.length) updateFormField("type", previousType);
         setPreviousType(null);
     };
+    const useFormula = () => {
+        updateFormField("calculation_mode", "FORMULA");
+        setDefining(false);
+        setPreviousType(null);
+    };
+    const formulaOptions = formulas.map((formula) => ({
+        value: formula.formula_id,
+        label: `${formula.formula_id} · ${formula.name}`,
+    }));
+    const selectedFormula = formulas.find((formula) => formula.formula_id === formData.formula_id);
     const aggregationLabel = (value: string) => optionLabel(RELATION_AGGREGATION_OPTIONS, value);
     const weighted = weightedAttributes(definition.attributes);
 
     return (
         <div className="card bg-base-100 shadow-lg">
             <div className="card-body">
+                <div className="flex justify-end">
+                    <Link href={backPath} className="btn btn-ghost">
+                        <span className="iconify lucide--arrow-left size-4"></span>
+                        Regresar
+                    </Link>
+                </div>
                 <ErrorAlert message={error} />
                 <ErrorAlert message={saveError} />
 
@@ -132,7 +158,13 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                         <TextField
                             label="Clave"
                             value={formData.term_id}
-                            onChange={(value) => updateFormField("term_id", onlyDigits(value))}
+                            onChange={(value) => {
+                                const termId = onlyDigits(value);
+                                // The description follows the key until it is typed apart.
+                                if (!formData.description || formData.description === formData.term_id)
+                                    updateFormField("description", termId);
+                                updateFormField("term_id", termId);
+                            }}
                             inputMode="numeric"
                             placeholder="Ej. 1"
                             disabled={isEdit}
@@ -170,8 +202,25 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                             value={formData.type}
                             options={TERM_TYPE_OPTIONS}
                             onChange={changeType}
-                            hint={isResult ? "Se calcula de sus periodos dependientes; no se captura." : "Se captura."}
+                            hint={
+                                byFormula
+                                    ? "Se calcula con una fórmula; no se captura."
+                                    : isResult
+                                      ? "Se calcula de sus periodos dependientes; no se captura."
+                                      : "Se captura."
+                            }
                         />
+                        {isResult && (
+                            <SelectField
+                                label="Cálculo"
+                                value={formData.calculation_mode === "FORMULA" ? "FORMULA" : ""}
+                                options={CALCULATION_MODE_OPTIONS}
+                                onChange={(value) =>
+                                    updateFormField("calculation_mode", value === "FORMULA" ? "FORMULA" : "SUBPERIODOS")
+                                }
+                                placeholder="De sus periodos dependientes"
+                            />
+                        )}
                         <SelectField
                             label="Estado"
                             value={formData.status}
@@ -181,44 +230,147 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                     </div>
                 </FormSection>
 
-                {isResult && (
-                    <FormSection title="Periodos dependientes">
-                        {!canDefine ? (
-                            <p className="text-base-content/60 text-sm">
-                                Selecciona el ciclo y el nivel para elegir de qué periodos se calcula.
-                            </p>
-                        ) : definition.dependents.length === 0 ? (
-                            <p className="text-warning text-sm">Aún no tiene periodos dependientes.</p>
-                        ) : (
-                            <div className="space-y-2">
-                                <p className="text-sm">
-                                    Se calcula de sus dependientes ·{" "}
-                                    {describeRules(definition.attributes, aggregationLabel)}
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {definition.dependents.map((dependent) => (
-                                        <span key={dependent.term_id} className="badge badge-outline gap-1">
-                                            <span className="font-mono">{dependent.term_id}</span>
-                                            {dependent.description}
-                                            {weighted.map(({ key }) => (
-                                                <span key={key} className="text-base-content/60">
-                                                    · {dependent.weights[key] || 0}%
-                                                </span>
-                                            ))}
-                                            {dependent.newTerm && <span className="text-info text-xs">(nuevo)</span>}
-                                        </span>
-                                    ))}
-                                </div>
+                {byFormula && (
+                    <FormSection title="Fórmula">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                            <SelectField
+                                label="Fórmula del catálogo"
+                                value={formData.formula_id}
+                                options={formulaOptions}
+                                onChange={text("formula_id")}
+                                placeholder={formulas.length ? "Selecciona una fórmula" : "No hay fórmulas"}
+                                className="md:col-span-2"
+                                hint="Sus periodos dependientes son los que la fórmula lee del curso."
+                            />
+                            <div className="flex items-end gap-2 pb-6 md:col-span-2">
+                                <Link href={FORMULAS_PATH} className="btn btn-ghost btn-sm" target="_blank">
+                                    <span className="iconify lucide--sigma size-4"></span>
+                                    Catálogo de fórmulas
+                                </Link>
+                                <Link href={formulaCreatePath()} className="btn btn-ghost btn-sm" target="_blank">
+                                    <span className="iconify lucide--plus size-4"></span>
+                                    Nueva fórmula
+                                </Link>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    title="Volver a cargar las fórmulas del catálogo"
+                                    onClick={reloadFormulas}>
+                                    <span className="iconify lucide--refresh-cw size-4"></span>
+                                </button>
+                            </div>
+                        </div>
+                        {selectedFormula && (
+                            <div className="mt-3">
+                                {selectedFormula.description && (
+                                    <p className="text-base-content/70 mb-1 text-sm">{selectedFormula.description}</p>
+                                )}
+                                <pre className="bg-base-200 rounded-box overflow-x-auto p-3 font-mono text-xs leading-5">
+                                    {selectedFormula.expression}
+                                </pre>
                             </div>
                         )}
-                        <button
-                            type="button"
-                            className="btn btn-outline btn-sm mt-3"
-                            disabled={!canDefine}
-                            onClick={() => setDefining(true)}>
-                            <span className="iconify lucide--git-merge size-4"></span>
-                            Definir periodos dependientes
-                        </button>
+                    </FormSection>
+                )}
+
+                {isResult && !byFormula && (
+                    <FormSection title="Periodos dependientes">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                            <div className="md:col-span-2">
+                                {!canDefine ? (
+                                    <p className="text-base-content/60 text-sm">
+                                        Selecciona el ciclo y el nivel para elegir de qué periodos se calcula.
+                                    </p>
+                                ) : definition.dependents.length === 0 ? (
+                                    <p className="text-warning text-sm">Aún no tiene periodos dependientes.</p>
+                                ) : (
+                                    <div className="space-y-3">
+                                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                                            <span className="text-base-content/70">
+                                                Se calcula de {definition.dependents.length}{" "}
+                                                {definition.dependents.length === 1 ? "periodo" : "periodos"}:
+                                            </span>
+                                            {activeAttributes(definition.attributes).map(({ key, label }) => (
+                                                <span key={key} className="badge badge-ghost">
+                                                    {label}:{" "}
+                                                    {aggregationLabel(
+                                                        definition.attributes[key].aggregation_type,
+                                                    ).toLowerCase()}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        <div className="border-base-300 rounded-box overflow-x-auto border">
+                                            <table className="table-sm table">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="w-24">Clave</th>
+                                                        <th>Descripción</th>
+                                                        <th>Tipo</th>
+                                                        {weighted.map(({ key, label }) => (
+                                                            <th key={key} className="text-right">
+                                                                Ponderación {label.toLowerCase()}
+                                                            </th>
+                                                        ))}
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {definition.dependents.map((dependent) => (
+                                                        <tr key={dependent.term_id}>
+                                                            <td className="font-mono">{dependent.term_id}</td>
+                                                            <td>
+                                                                {dependent.description || (
+                                                                    <span className="text-base-content/50">
+                                                                        Sin descripción
+                                                                    </span>
+                                                                )}
+                                                                {dependent.newTerm && (
+                                                                    <span className="badge badge-info badge-sm ml-2">
+                                                                        Se creará al guardar
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="text-base-content/70">
+                                                                {optionLabel(
+                                                                    TERM_TYPE_OPTIONS,
+                                                                    dependent.newTerm?.type ?? dependent.type,
+                                                                )}
+                                                            </td>
+                                                            {weighted.map(({ key }) => (
+                                                                <td key={key} className="text-right tabular-nums">
+                                                                    {Number(dependent.weights[key]) || 0}%
+                                                                </td>
+                                                            ))}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                                {weighted.length > 0 && (
+                                                    <tfoot>
+                                                        <tr>
+                                                            <td colSpan={3} className="text-right">
+                                                                Total
+                                                            </td>
+                                                            {weighted.map(({ key }) => (
+                                                                <td key={key} className="text-right tabular-nums">
+                                                                    {+weightSum(definition, key).toFixed(2)}%
+                                                                </td>
+                                                            ))}
+                                                        </tr>
+                                                    </tfoot>
+                                                )}
+                                            </table>
+                                        </div>
+                                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm mt-3 w-full"
+                                    disabled={!canDefine}
+                                    onClick={() => setDefining(true)}>
+                                    <span className="iconify lucide--git-merge size-4"></span>
+                                    Definir periodos dependientes
+                                </button>
+                            </div>
+                        </div>
                     </FormSection>
                 )}
                 {!isResult && savedDefinition.dependents.length > 0 && (
@@ -305,7 +457,10 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                         setDefining(false);
                         setPreviousType(null);
                     }}
+                    onUseFormula={useFormula}
                 />
+
+                <FormulaRecalcModal recalc={recalc} onRecalc={runRecalc} onFinish={finishRecalc} />
 
                 <div className="mt-6 flex justify-end gap-2">
                     <Link href={backPath} className="btn btn-ghost">

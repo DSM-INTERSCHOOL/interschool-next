@@ -37,6 +37,8 @@ interface SubTermsModalProps {
     newTermDefaults: Omit<NewTermDraft, "term_id" | "description">;
     onClose: () => void;
     onApply: (definition: SubTermsDefinition) => void;
+    // Calculate it with a formula of the catalog instead.
+    onUseFormula?: () => void;
 }
 
 const emptyNewTerm = (defaults: SubTermsModalProps["newTermDefaults"]): NewTermDraft => ({
@@ -55,6 +57,7 @@ export function SubTermsModal({
     newTermDefaults,
     onClose,
     onApply,
+    onUseFormula,
 }: SubTermsModalProps) {
     const [draft, setDraft] = useState<SubTermsDefinition>(definition);
     const [newTerm, setNewTerm] = useState<NewTermDraft | null>(null);
@@ -375,6 +378,12 @@ export function SubTermsModal({
                 </div>
 
                 <div className="modal-action">
+                    {onUseFormula && (
+                        <button type="button" className="btn btn-ghost mr-auto" onClick={onUseFormula}>
+                            <span className="iconify lucide--sigma size-4"></span>
+                            Calcular con fórmula
+                        </button>
+                    )}
                     <button type="button" className="btn btn-ghost" onClick={onClose}>
                         Cancelar
                     </button>
