@@ -59,6 +59,7 @@ export interface FormulaValidation {
 export interface FormulaHelp {
     fields: { code: string; attribute: string }[];
     functions: { name: string; syntax: string; description: string }[];
+    operators?: { symbol: string; description: string }[];
     roundings: string[];
 }
 

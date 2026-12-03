@@ -46,8 +46,13 @@ export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
                         la clave lleva guion: <code>&apos;B3EFP-1&apos;!C__1</code>.
                     </li>
                     <li>
-                        Operadores <code>+ - * / % ^</code> y comparaciones{" "}
+                        Operadores <code>+ - * / % ^</code>, <code>&amp;</code> para unir textos y comparaciones{" "}
                         <code>= &lt;&gt; &lt; &lt;= &gt; &gt;=</code>. Comentarios con <code>#</code>.
+                    </li>
+                    <li>
+                        Textos entre comillas: <code>N = N__1 &amp; &quot; / &quot; &amp; N__2</code>,{" "}
+                        <code>UNIR(N__1:N__4; &quot; | &quot;)</code> une los que tienen valor y{" "}
+                        <code>CONTIENE(N__3, &quot;baja&quot;)</code> busca sin distinguir mayúsculas.
                     </li>
                     <li>
                         Vacíos: una operación con un valor vacío da vacío; una comparación, falso; SUMA, PROM, MAX, MIN,
@@ -60,6 +65,20 @@ export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
                     </li>
                 </ul>
             </div>
+            {!!help?.operators?.length && (
+                <div>
+                    <h4 className="mb-1 font-semibold">Operadores</h4>
+                    <ul className="space-y-1">
+                        {help.operators.map((operator) => (
+                            <li key={operator.symbol} className="text-xs">
+                                <code className="font-mono">{operator.symbol}</code>{" "}
+                                <span className="text-base-content/70">{operator.description}</span>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="text-base-content/50 mt-1 text-xs">De arriba abajo, del que se evalúa primero.</div>
+                </div>
+            )}
             <div>
                 <h4 className="mb-1 font-semibold">Funciones</h4>
                 {!help ? (
