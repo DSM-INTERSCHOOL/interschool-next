@@ -83,6 +83,9 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
         saveError,
         savedMessage,
         formulaWarnings,
+        recalculating,
+        recalcFailures,
+        dismissRecalcFailures,
         dismissFormulaWarnings,
     } = capture;
     // Fields shown for every course of the row (remembered in this browser).
@@ -405,6 +408,44 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                     <div className="alert alert-success mb-3">
                         <span className="iconify lucide--check-circle size-5"></span>
                         <div>{savedMessage}</div>
+                    </div>
+                )}
+                {recalculating && (
+                    <div className="alert alert-info mb-3">
+                        <span className="loading loading-spinner loading-sm"></span>
+                        <div>
+                            Actualizando los periodos calculados (resultados, finales) y fórmulas que dependen de estas
+                            calificaciones…
+                        </div>
+                    </div>
+                )}
+                {recalcFailures.length > 0 && (
+                    <div className="alert alert-error mb-3 items-start">
+                        <span className="iconify lucide--circle-x size-5"></span>
+                        <div className="flex-1">
+                            <div className="font-medium">
+                                {recalcFailures.length === 1
+                                    ? "No se pudieron calcular los periodos calculados de una calificación"
+                                    : `No se pudieron calcular los periodos calculados de ${recalcFailures.length} calificaciones`}
+                                ; vuelve a guardarlas o recalcula el curso:
+                            </div>
+                            <ul className="mt-1 list-disc pl-5 text-sm">
+                                {recalcFailures.map((failure) => (
+                                    <li key={`${failure.course_id}|${failure.term_id}|${failure.person_id}`}>
+                                        {studentNames.get(failure.person_id) ?? failure.person_id} ·{" "}
+                                        {tree?.byId.get(failure.course_id)?.course.name ?? failure.course_id} · periodo{" "}
+                                        {failure.term_id}: {failure.message}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square"
+                            aria-label="Cerrar"
+                            onClick={dismissRecalcFailures}>
+                            <span className="iconify lucide--x size-4"></span>
+                        </button>
                     </div>
                 )}
                 {formulaWarnings.length > 0 && (

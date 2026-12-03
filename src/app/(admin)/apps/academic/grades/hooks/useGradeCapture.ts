@@ -8,10 +8,12 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { getCurriculum } from "@/services/curriculum.service";
 import {
     FormulaWarning,
+    RecalcFailure,
     deleteGrade,
     deleteOwnGrades,
     deleteSubGrades,
     getGradeSheet,
+    getRecalcStatus,
     saveGrades,
 } from "@/services/grade.service";
 
@@ -64,6 +66,11 @@ export const useGradeCapture = (courseId: string, termId: string) => {
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
     // The calculated grades the formulas of their terms couldn't calculate.
     const [formulaWarnings, setFormulaWarnings] = useState<FormulaWarning[]>([]);
+    // The calculated terms (and formulas of other subjects) the API is still
+    // calculating from the grades saved: from when and for whom to ask.
+    const [recalc, setRecalc] = useState<{ since: string; personIds: string[] } | null>(null);
+    // The calculations the queue couldn't do (their terms weren't calculated).
+    const [recalcFailures, setRecalcFailures] = useState<RecalcFailure[]>([]);
     const requestSeq = useRef(0);
 
     const load = useCallback(
@@ -270,6 +277,44 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         };
     };
 
+    // Until the API calculates them, then adds the formulas that failed.
+    useEffect(() => {
+        if (!recalc) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const poll = async () => {
+            try {
+                const status = await getRecalcStatus({
+                    schoolId: getOrgConfig().schoolId,
+                    personIds: recalc.personIds,
+                    since: recalc.since,
+                });
+                if (stopped) return;
+                if (status.pending === 0) {
+                    if (status.warnings.length > 0)
+                        setFormulaWarnings((previous) => {
+                            const byKey = new Map(
+                                previous.map((w) => [`${w.course_id}|${w.term_id}|${w.person_id}`, w]),
+                            );
+                            status.warnings.forEach((w) => byKey.set(`${w.course_id}|${w.term_id}|${w.person_id}`, w));
+                            return [...byKey.values()];
+                        });
+                    setRecalcFailures(status.failed ?? []);
+                    setRecalc(null);
+                    return;
+                }
+            } catch {
+                // asked again later
+            }
+            if (!stopped) timer = setTimeout(poll, 1500);
+        };
+        timer = setTimeout(poll, 1000);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
+    }, [recalc]);
+
     const handleSave = async () => {
         if (!tree || dirtyKeys.length === 0) return;
         if (errorCount > 0) {
@@ -281,6 +326,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             setSaveError(null);
             setSavedMessage(null);
             setFormulaWarnings([]);
+            setRecalcFailures([]);
             const { schoolId } = getOrgConfig();
             const byCourse = new Map<string, string[]>();
             dirtyKeys.forEach((key) => {
@@ -292,6 +338,8 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             let rejected = 0;
             const reasons = new Set<string>();
             const warnings = new Map<string, FormulaWarning>();
+            let recalcSince: string | null = null;
+            const recalcPeople = new Set<string>();
             // One course at a time (deepest first), so each recalculation of a
             // parent sees the children already saved.
             const ordered = [...byCourse.entries()].sort(
@@ -334,11 +382,20 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                         // a letter or special mark goes in mark_letter
                         ...markPayload(values.mark),
                     }));
-                    const { statuses: result, formulaWarnings: failed } = await saveGrades({
+                    const {
+                        statuses: result,
+                        formulaWarnings: failed,
+                        recalcPending,
+                        recalcSince: since,
+                    } = await saveGrades({
                         schoolId,
                         grades: payload,
                         propagate: true,
                     });
+                    if (recalcPending && since) {
+                        recalcSince ??= since;
+                        toSave.forEach(({ personId }) => recalcPeople.add(personId));
+                    }
                     failed.forEach((warning) =>
                         warnings.set(`${warning.course_id}|${warning.term_id}|${warning.person_id}`, warning),
                     );
@@ -355,6 +412,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             }
             await load(true);
             setFormulaWarnings([...warnings.values()]);
+            if (recalcSince) setRecalc({ since: recalcSince, personIds: [...recalcPeople] });
             setSavedMessage(
                 rejected > 0
                     ? `Se guardaron ${saved} calificaciones; ${rejected} no se aceptaron: ${[...reasons].join("; ")}`
@@ -452,6 +510,10 @@ export const useGradeCapture = (courseId: string, termId: string) => {
         saveError,
         savedMessage,
         formulaWarnings,
+        // the calculated terms are still being calculated by the API
+        recalculating: recalc !== null,
+        recalcFailures,
+        dismissRecalcFailures: () => setRecalcFailures([]),
         dismissFormulaWarnings: () => setFormulaWarnings([]),
         // A success message from an action outside the hook (e.g. sub-courses).
         showMessage: setSavedMessage,

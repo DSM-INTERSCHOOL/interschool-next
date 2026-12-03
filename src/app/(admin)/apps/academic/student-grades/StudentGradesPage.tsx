@@ -9,7 +9,7 @@ import { CoreStudentResult } from "@/interfaces/IEnrollment";
 import { ReportCourse, ReportGrade, ReportTerm, StudentGradeReport } from "@/interfaces/IGrade";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
-import { getStudentGradeReport } from "@/services/grade.service";
+import { getRecalcStatus, getStudentGradeReport } from "@/services/grade.service";
 
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { FieldPicker } from "../grades/components/FieldPicker";
@@ -75,6 +75,10 @@ export default function StudentGradesPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
+    // The student's calculated terms the API is still calculating (from
+    // grades just saved): the report is loaded again once they're done.
+    const [recalculating, setRecalculating] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
     const [fields, setFields] = useState<GradeAttributeKey[]>(DEFAULT_COLUMNS);
 
     // Default to the most recent academic year.
@@ -101,6 +105,35 @@ export default function StudentGradesPage() {
             .finally(() => !cancelled && setLoading(false));
         return () => {
             cancelled = true;
+        };
+    }, [personId, yearValue, reloadKey]);
+
+    useEffect(() => {
+        setRecalculating(false);
+        if (!personId) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout>;
+        let waited = false;
+        const poll = async () => {
+            try {
+                const { pending } = await getRecalcStatus({ schoolId: getOrgConfig().schoolId, personIds: [personId] });
+                if (stopped) return;
+                if (pending === 0) {
+                    setRecalculating(false);
+                    if (waited) setReloadKey((key) => key + 1);
+                    return;
+                }
+                waited = true;
+                setRecalculating(true);
+            } catch {
+                // asked again later
+            }
+            if (!stopped) timer = setTimeout(poll, 2000);
+        };
+        poll();
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
         };
     }, [personId, yearValue]);
 
@@ -287,6 +320,15 @@ export default function StudentGradesPage() {
                             </div>
 
                             <ErrorAlert message={error} />
+                            {recalculating && (
+                                <div className="alert alert-info mb-3">
+                                    <span className="loading loading-spinner loading-sm"></span>
+                                    <div>
+                                        Se están actualizando periodos calculados de este alumno; la consulta se
+                                        recargará al terminar.
+                                    </div>
+                                </div>
+                            )}
 
                             {loading ? (
                                 <div className="flex justify-center py-12">

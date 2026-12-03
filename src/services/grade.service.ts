@@ -45,8 +45,10 @@ export interface FormulaWarning {
 
 // Creates or updates the grades (one course and term per call). Returns the
 // status of each grade sent (invalid ones say why). `propagate` also
-// recomputes the grades of the parent courses, up to the root, and of the
-// terms calculated from them (with the formulas that failed).
+// recomputes the grades of the parent courses, up to the root (with the
+// formulas that failed); the terms calculated from them are left to the API's
+// recalculation queue (`recalcPending`, asked with getRecalcStatus from
+// `recalcSince`).
 export const saveGrades = async ({
     schoolId,
     grades,
@@ -54,11 +56,56 @@ export const saveGrades = async ({
 }: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<{
     statuses: GradeSaveStatus[];
     formulaWarnings: FormulaWarning[];
+    recalcPending: boolean;
+    recalcSince: string | null;
 }> => {
     const response = await courseApi.post<
-        CoursePage<GradeRead> & { statuses?: GradeSaveStatus[]; formula_warnings?: FormulaWarning[] }
+        CoursePage<GradeRead> & {
+            statuses?: GradeSaveStatus[];
+            formula_warnings?: FormulaWarning[];
+            recalc_pending?: boolean;
+            recalc_since?: string;
+        }
     >(`/${schoolId}/grades`, grades, { params: propagate ? { propagate: true } : undefined });
-    return { statuses: response.data.statuses ?? [], formulaWarnings: response.data.formula_warnings ?? [] };
+    return {
+        statuses: response.data.statuses ?? [],
+        formulaWarnings: response.data.formula_warnings ?? [],
+        recalcPending: response.data.recalc_pending ?? false,
+        recalcSince: response.data.recalc_since ?? null,
+    };
+};
+
+// A calculation of the queue that failed every attempt: the terms calculated
+// from that course's grade (of that student and term) weren't calculated.
+export interface RecalcFailure {
+    course_id: string;
+    person_id: string;
+    term_id: string;
+    message: string;
+    at: string;
+}
+
+export interface RecalcStatus {
+    // jobs (course, student, term) still to calculate
+    pending: number;
+    warnings: FormulaWarning[];
+    failed?: RecalcFailure[];
+}
+
+// How many calculated terms of these students the API still has to calculate,
+// and the formulas that failed calculating them (since `since`, ISO).
+export const getRecalcStatus = async ({
+    schoolId,
+    personIds,
+    since,
+}: ServiceArgs & { personIds?: string[]; since?: string | null }): Promise<RecalcStatus> => {
+    const response = await courseApi.get<RecalcStatus>(`/${schoolId}/grade-recalc/status`, {
+        params: {
+            ...(personIds && personIds.length > 0 ? { person_ids: personIds.join(",") } : {}),
+            ...(since ? { since } : {}),
+        },
+    });
+    return response.data;
 };
 
 export const deleteGrade = async ({ schoolId, gradeId }: ServiceArgs & { gradeId: string }): Promise<void> => {
