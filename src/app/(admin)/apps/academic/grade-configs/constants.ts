@@ -13,11 +13,46 @@ export const ROUNDING_OPTIONS: SelectOption[] = [
 // "": as any other grade.
 export const FAILING_ROUNDING_OPTIONS: SelectOption[] = [
     { value: "", label: "Igual que las demás" },
-    { value: "FLOOR", label: "Floor: al entero de abajo (4.9 → 4)" },
-    { value: "TRUNCAR", label: "Truncar a los decimales del redondeo (4.87 → 4.8 con 1)" },
-    { value: "MAXIMA_REPROBATORIA", label: "Máxima reprobatoria (5 si aprueba con 6, sea 0.2 o 5.9)" },
-    { value: "CALIFICACION_MINIMA", label: "Calificación mínima de la escala (0)" },
-    { value: "CONSTANTE", label: "Un valor fijo (un número o una marca especial, ej. RR)" },
+    { value: "FLOOR", label: "Floor" },
+    { value: "TRUNCAR", label: "Truncar" },
+    { value: "MAXIMA_REPROBATORIA", label: "Máxima reprobatoria" },
+    { value: "CALIFICACION_MINIMA", label: "Calificación mínima" },
+    { value: "CONSTANTE", label: "Valor fijo" },
+];
+
+// What each option does (for its help), with an example on a scale of 0 to
+// 10 that passes with 6.
+export const FAILING_ROUNDING_HELP: { label: string; text: string; example: string }[] = [
+    {
+        label: "Igual que las demás",
+        text: "Se redondea como cualquier otra calificación, con el redondeo y los decimales de arriba. Puede llegar a aprobar.",
+        example: "5.96 → 6.0 (redondeando .5 hacia arriba a 1 decimal)",
+    },
+    {
+        label: "Floor",
+        text: "Baja al entero inmediato inferior, sin importar los decimales.",
+        example: "4.9 → 4 · 5.96 → 5",
+    },
+    {
+        label: "Truncar",
+        text: "Corta los decimales que sobran, a los decimales del redondeo de arriba (sin redondear).",
+        example: "4.87 → 4.8 con 1 decimal · 4.87 → 4 con 0",
+    },
+    {
+        label: "Máxima reprobatoria",
+        text: "Pone el entero inmediato inferior a la mínima aprobatoria, a cualquier reprobada.",
+        example: "0.2 → 5 · 5.96 → 5 (aprueba con 6); con 6.5 sería 6",
+    },
+    {
+        label: "Calificación mínima",
+        text: "Pone la calificación mínima de la escala.",
+        example: "4.8 → 0",
+    },
+    {
+        label: "Valor fijo",
+        text: "Pone el valor indicado en lugar de la calificación calculada: un número de la escala o el código de una marca especial de esta configuración, que cuenta como su efecto (cero o no cuenta).",
+        example: "4.8 → RR",
+    },
 ];
 
 export const CAPTURE_OPTIONS: SelectOption[] = [

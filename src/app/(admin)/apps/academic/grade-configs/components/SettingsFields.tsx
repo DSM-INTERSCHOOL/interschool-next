@@ -1,9 +1,10 @@
-import { KeyboardEvent } from "react";
+import { KeyboardEvent, useState } from "react";
 
 import { SelectOption } from "../../hooks/useAcademicOptions";
 import {
     CAPTURE_OPTIONS,
     DISPLAY_OPTIONS,
+    FAILING_ROUNDING_HELP,
     FAILING_ROUNDING_OPTIONS,
     ROUNDING_OPTIONS,
     SPECIAL_EFFECT_OPTIONS,
@@ -76,6 +77,68 @@ const DecimalsField = ({
     </div>
 );
 
+// How a failing result is rounded, with a help of what each option does.
+const FailingRoundingField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+    const [helpOpen, setHelpOpen] = useState(false);
+    return (
+        <div className="form-control">
+            <label className="label">
+                <span className="label-text">Reprobadas</span>
+            </label>
+            <div className="flex items-center gap-1">
+                <select
+                    className="select select-bordered w-full"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}>
+                    {FAILING_ROUNDING_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </select>
+                <button
+                    type="button"
+                    className="btn btn-ghost btn-sm btn-circle shrink-0"
+                    title="¿Qué hace cada opción?"
+                    aria-label="¿Qué hace cada opción?"
+                    onClick={() => setHelpOpen(true)}>
+                    <span className="iconify lucide--circle-help size-4"></span>
+                </button>
+            </div>
+            <span className="text-base-content/60 mt-1 text-xs">
+                Para un resultado menor a la mínima aprobatoria (antes de redondear).
+            </span>
+            {helpOpen && (
+                <div className="modal modal-open" role="dialog" aria-label="Redondeo de reprobadas">
+                    <div className="modal-box max-w-lg">
+                        <h3 className="font-semibold">Redondeo de reprobadas</h3>
+                        <p className="text-base-content/70 mt-1 text-xs">
+                            Se aplica a las calificaciones calculadas (de sub-cursos, sub-periodos o fórmulas) que
+                            quedan por debajo de la mínima aprobatoria antes de redondear. Ejemplos con escala 0–10 que
+                            aprueba con 6.
+                        </p>
+                        <dl className="mt-3 space-y-2 text-xs">
+                            {FAILING_ROUNDING_HELP.map((item) => (
+                                <div key={item.label}>
+                                    <dt className="font-semibold">{item.label}</dt>
+                                    <dd className="text-base-content/80">{item.text}</dd>
+                                    <dd className="text-base-content/60 font-mono">{item.example}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                        <div className="modal-action">
+                            <button type="button" className="btn btn-sm" onClick={() => setHelpOpen(false)}>
+                                Cerrar
+                            </button>
+                        </div>
+                    </div>
+                    <div className="modal-backdrop" onClick={() => setHelpOpen(false)}></div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 export const RoundingFields = ({ settings, onChange }: { settings: SettingsForm; onChange: Patch }) => (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <ChoiceField
@@ -90,12 +153,9 @@ export const RoundingFields = ({ settings, onChange }: { settings: SettingsForm;
             value={settings.rounding_decimals}
             onChange={(value) => onChange({ rounding_decimals: value })}
         />
-        <ChoiceField
-            label="Reprobadas"
+        <FailingRoundingField
             value={settings.failing_rounding}
-            options={FAILING_ROUNDING_OPTIONS}
             onChange={(value) => onChange({ failing_rounding: value as SettingsForm["failing_rounding"] })}
-            hint="Un resultado menor a la mínima aprobatoria (sin redondear) se redondea así."
         />
         {settings.failing_rounding === "CONSTANTE" && (
             <div className="form-control">
