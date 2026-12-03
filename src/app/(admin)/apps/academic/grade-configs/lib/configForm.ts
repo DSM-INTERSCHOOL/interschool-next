@@ -3,6 +3,7 @@ import {
     AverageMode,
     CaptureFormat,
     DisplayFormat,
+    FailingRounding,
     GradeConfigFields,
     GradeConfigRead,
     GradeConfigScope,
@@ -42,6 +43,8 @@ export interface SpecialRow {
 export interface SettingsForm {
     rounding_operation: RoundingOperation;
     rounding_decimals: string;
+    failing_rounding: FailingRounding | "";
+    failing_constant: string; // CONSTANTE's: a number or a special mark's code
     capture_format: CaptureFormat;
     capture_decimals: string;
     display_format: DisplayFormat;
@@ -71,7 +74,7 @@ export const TERM_RULE_GROUPS: { group: TermGroup; label: string }[] = [
 ];
 
 const GROUP_FIELDS: Record<Group, (keyof SettingsForm)[]> = {
-    rounding: ["rounding_operation", "rounding_decimals"],
+    rounding: ["rounding_operation", "rounding_decimals", "failing_rounding", "failing_constant"],
     format: ["capture_format", "capture_decimals", "display_format"],
     display: ["display_format"],
     scale: ["min_grade", "max_grade", "min_passed_grade"],
@@ -118,6 +121,8 @@ export const emptySpecial = (): SpecialRow => ({ code: "", label: "", effect: "E
 export const defaultSettings = (): SettingsForm => ({
     rounding_operation: "HALF_UP",
     rounding_decimals: "1",
+    failing_rounding: "FLOOR", // a new config's
+    failing_constant: "",
     capture_format: "NUMERIC",
     capture_decimals: "0",
     display_format: "NUMERIC",
@@ -196,6 +201,8 @@ type PartialSettings = { [K in keyof GradeSettings]?: GradeSettings[K] | null };
 const settingsFrom = (settings: PartialSettings, base: SettingsForm): SettingsForm => ({
     rounding_operation: settings.rounding_operation ?? base.rounding_operation,
     rounding_decimals: settings.rounding_decimals != null ? String(settings.rounding_decimals) : base.rounding_decimals,
+    failing_rounding: settings.failing_rounding ?? base.failing_rounding,
+    failing_constant: settings.failing_constant ?? base.failing_constant,
     capture_format: settings.capture_format ?? base.capture_format,
     capture_decimals: settings.capture_decimals != null ? String(settings.capture_decimals) : base.capture_decimals,
     display_format: settings.display_format ?? base.display_format,
@@ -213,6 +220,7 @@ export const fromApi = (config: GradeConfigRead): ConfigForm => {
     const general = settingsFrom(config, {
         ...defaultSettings(),
         capture_decimals: "0", // saved before it existed: whole numbers, as the server reads it
+        failing_rounding: "", // saved without it: as any other grade, as the server reads it
         min_grade: "",
         max_grade: "",
         min_passed_grade: "",
@@ -276,6 +284,9 @@ const specialsTo = (rows: SpecialRow[]): SpecialMark[] =>
 const settingsTo = (settings: SettingsForm): GradeSettings => ({
     rounding_operation: settings.rounding_operation,
     rounding_decimals: Number(settings.rounding_decimals),
+    failing_rounding: settings.failing_rounding || null,
+    failing_constant:
+        settings.failing_rounding === "CONSTANTE" ? settings.failing_constant.trim().toUpperCase() || null : null,
     capture_format: settings.capture_format,
     capture_decimals: number(settings.capture_decimals),
     display_format: settings.display_format,
@@ -371,6 +382,8 @@ const checkSettings = (settings: SettingsForm, groups?: Group[]): string | null 
         const decimals = Number(settings.rounding_decimals);
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 4)
             return "Los decimales del redondeo deben ser un entero de 0 a 4";
+        if (settings.failing_rounding === "CONSTANTE" && !settings.failing_constant.trim())
+            return "Indica el valor que se pone a las reprobadas (un número o una marca especial)";
     }
     if (has("format") && settings.capture_format === "NUMERIC") {
         const decimals = Number(settings.capture_decimals);
@@ -447,7 +460,23 @@ export const captureDecimalsText = (value: string) => {
 export const roundingText = (settings: SettingsForm) =>
     `${labelOf(ROUNDING_OPTIONS, settings.rounding_operation)
         .replace(/ \((.*)\)/, " $1")
-        .toLowerCase()} a ${settings.rounding_decimals} dec.`;
+        .toLowerCase()} a ${settings.rounding_decimals} dec.${
+        settings.failing_rounding
+            ? `, reprobadas: ${
+                  settings.failing_rounding === "CONSTANTE"
+                      ? settings.failing_constant.trim().toUpperCase() || "(sin valor)"
+                      : FAILING_ROUNDING_TEXT[settings.failing_rounding]
+              }`
+            : ""
+    }`;
+
+const FAILING_ROUNDING_TEXT: Record<FailingRounding, string> = {
+    FLOOR: "floor (entero de abajo)",
+    TRUNCAR: "truncar",
+    CONSTANTE: "un valor fijo",
+    MAXIMA_REPROBATORIA: "máxima reprobatoria",
+    CALIFICACION_MINIMA: "calificación mínima",
+};
 
 export const displayText = (settings: SettingsForm) =>
     `se muestra con ${labelOf(DISPLAY_OPTIONS, settings.display_format).toLowerCase()}`;

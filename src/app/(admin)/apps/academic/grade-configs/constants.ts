@@ -10,6 +10,16 @@ export const ROUNDING_OPTIONS: SelectOption[] = [
     { value: "TRUNCATE", label: "Truncar" },
 ];
 
+// "": as any other grade.
+export const FAILING_ROUNDING_OPTIONS: SelectOption[] = [
+    { value: "", label: "Igual que las demás" },
+    { value: "FLOOR", label: "Floor: al entero de abajo (4.9 → 4)" },
+    { value: "TRUNCAR", label: "Truncar a los decimales del redondeo (4.87 → 4.8 con 1)" },
+    { value: "MAXIMA_REPROBATORIA", label: "Máxima reprobatoria (5 si aprueba con 6, sea 0.2 o 5.9)" },
+    { value: "CALIFICACION_MINIMA", label: "Calificación mínima de la escala (0)" },
+    { value: "CONSTANTE", label: "Un valor fijo (un número o una marca especial, ej. RR)" },
+];
+
 export const CAPTURE_OPTIONS: SelectOption[] = [
     { value: "NUMERIC", label: "Números" },
     { value: "LETTER", label: "Letras" },

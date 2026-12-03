@@ -17,6 +17,16 @@ export const FORMULA_FIELDS: { code: string; label: string }[] = [
 
 export const fieldLabel = (code: string) => FORMULA_FIELDS.find((field) => field.code === code)?.label ?? code;
 
+// Fields in the order of the grades screen (C, F, D, E1-E3, N), not in the
+// order the formula assigns them.
+const FIELD_ORDER = FORMULA_FIELDS.map((field) => field.code);
+export const sortFields = (codes: string[]) =>
+    [...codes].sort(
+        (a, b) =>
+            (FIELD_ORDER.indexOf(a) + 1 || FIELD_ORDER.length + 1) -
+            (FIELD_ORDER.indexOf(b) + 1 || FIELD_ORDER.length + 1),
+    );
+
 export const FORMULA_EXAMPLE = `# Con derecho: faltas de los periodos 1 a 4 hasta 20 y taller mayor a 30
 faltas = SUMA(F__1:F__4)
 taller = SUMA(BTALLER!C__1:C__5)

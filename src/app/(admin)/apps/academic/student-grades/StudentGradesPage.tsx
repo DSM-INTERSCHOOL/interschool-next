@@ -65,7 +65,8 @@ const shownMark = (grade: ReportGrade | undefined) => {
 
 // A student's grades in an academic year: their group, and the courses they
 // take (top subjects first, expandable to their sub-courses) with their grade
-// in each term. A subject taken by blocks shows the block its grades come from.
+// in each term. A subject taken by blocks shows the block its grades come from,
+// with the block's sub-courses below it.
 export default function StudentGradesPage() {
     const { years, error: yearsError } = useAcademicYearOptions();
     const [yearValue, setYearValue] = useState("");
@@ -156,7 +157,12 @@ export default function StudentGradesPage() {
         return (
             <Fragment key={course.course_id}>
                 <tr className={depth === 0 ? "font-medium" : "text-sm"}>
-                    <td className="text-base-content/70 font-mono text-xs font-normal whitespace-nowrap">
+                    <td
+                        className={`font-mono text-xs font-normal whitespace-nowrap ${
+                            course.block_id ? "text-info" : "text-base-content/70"
+                        }`}
+                        title={course.block_id ? `Sub-curso del bloque, grupo ${course.group_id}` : undefined}>
+                        {course.block_id && <span className="iconify lucide--blocks mr-1 size-3 align-[-2px]"></span>}
                         {course.group_id}
                     </td>
                     <td className="text-base-content/70 font-mono text-xs font-normal whitespace-nowrap">

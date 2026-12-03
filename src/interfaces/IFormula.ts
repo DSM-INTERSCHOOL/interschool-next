@@ -74,6 +74,8 @@ export interface FormulaPreviewCourse {
     academic_stage_id?: string | null;
     is_root: boolean;
     has_grades: boolean;
+    parent_id?: string | null;
+    record_number?: number | string | null;
     outputs: Record<string, FormulaValue>;
     variables: Record<string, FormulaValue>;
     reads: { ref: string; course_id?: string | null; value: FormulaValue }[];

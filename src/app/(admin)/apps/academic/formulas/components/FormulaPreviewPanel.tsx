@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { CoreStudentResult } from "@/interfaces/IEnrollment";
-import { FormulaPreview, FormulaValue } from "@/interfaces/IFormula";
+import { FormulaPreview, FormulaPreviewCourse, FormulaValue } from "@/interfaces/IFormula";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { previewFormula } from "@/services/formula.service";
@@ -11,7 +11,7 @@ import { previewFormula } from "@/services/formula.service";
 import { ErrorAlert, SelectField } from "../../components/FormFields";
 import { useAcademicYearOptions } from "../../hooks/useCoreGroups";
 import { StudentSearchField } from "../../student-enrollments/components/StudentSearchField";
-import { fieldLabel } from "../constants";
+import { fieldLabel, sortFields } from "../constants";
 
 const shown = (value: FormulaValue) => {
     if (value === null || value === undefined || value === "") return <span className="text-base-content/40">—</span>;
@@ -69,11 +69,35 @@ export function FormulaPreviewPanel({ expression, disabled }: FormulaPreviewPane
         }
     };
 
-    const rows = useMemo(
-        () => (preview?.courses ?? []).filter((course) => !onlyGraded || course.has_grades),
-        [preview, onlyGraded],
-    );
-    const outputs = preview?.outputs ?? [];
+    // As a tree (each course below its parent, with its depth), as the API
+    // orders them among siblings.
+    const rows = useMemo(() => {
+        const courses = preview?.courses ?? [];
+        const ids = new Set(courses.map((course) => course.course_id));
+        const children = new Map<string, FormulaPreviewCourse[]>();
+        courses.forEach((course) => {
+            const parent = course.parent_id && ids.has(course.parent_id) ? course.parent_id : "";
+            children.set(parent, [...(children.get(parent) ?? []), course]);
+        });
+        const ordered: { course: FormulaPreviewCourse; depth: number }[] = [];
+        // records by their number (else as they came)
+        const recordOf = (course: FormulaPreviewCourse) =>
+            course.record_number != null && course.record_number !== "" ? Number(course.record_number) : null;
+        const visit = (parentId: string, depth: number) =>
+            [...(children.get(parentId) ?? [])]
+                .sort((a, b) => {
+                    const ra = recordOf(a);
+                    const rb = recordOf(b);
+                    return ra != null && rb != null ? ra - rb : 0;
+                })
+                .forEach((course) => {
+                    ordered.push({ course, depth });
+                    visit(course.course_id, depth + 1);
+                });
+        visit("", 0);
+        return ordered.filter(({ course }) => !onlyGraded || course.has_grades);
+    }, [preview, onlyGraded]);
+    const outputs = sortFields(preview?.outputs ?? []);
 
     const toggle = (courseId: string) =>
         setOpen((previous) => {
@@ -148,16 +172,17 @@ export function FormulaPreviewPanel({ expression, disabled }: FormulaPreviewPane
                                         </td>
                                     </tr>
                                 ) : (
-                                    rows.map((course) => (
+                                    rows.map(({ course, depth }) => (
                                         <Fragment key={course.course_id}>
                                             <tr>
                                                 <td className="font-mono text-xs">{course.group_id}</td>
                                                 <td className="font-mono text-xs">{course.subject_id}</td>
                                                 <td
-                                                    className={
-                                                        course.is_root ? "font-medium" : "text-base-content/80 pl-6"
-                                                    }>
-                                                    {course.name}
+                                                    className={course.is_root ? "font-medium" : "text-base-content/80"}
+                                                    style={{ paddingLeft: `${0.75 + depth * 1.25}rem` }}>
+                                                    {course.record_number != null && course.record_number !== ""
+                                                        ? `Registro ${course.record_number}`
+                                                        : course.name}
                                                 </td>
                                                 {course.error ? (
                                                     <td colSpan={outputs.length + 1} className="text-error text-sm">

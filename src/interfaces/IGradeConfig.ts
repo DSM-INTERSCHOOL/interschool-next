@@ -7,6 +7,9 @@ import { LetterScaleEntry, SpecialMark } from "./IGrade";
 // the grades of some types of calculated term.
 
 export type RoundingOperation = "HALF_UP" | "HALF_DOWN" | "TRUNCATE";
+// How a calculated grade below the passing grade is rounded instead (null:
+// as any other).
+export type FailingRounding = "FLOOR" | "TRUNCAR" | "MAXIMA_REPROBATORIA" | "CALIFICACION_MINIMA" | "CONSTANTE";
 export type CaptureFormat = "NUMERIC" | "LETTER";
 export type DisplayFormat = "NUMERIC" | "LETTER" | "BOTH";
 export type AverageMode = "TOTAL" | "INCREMENTAL" | "COMPLETE";
@@ -14,6 +17,8 @@ export type AverageMode = "TOTAL" | "INCREMENTAL" | "COMPLETE";
 export interface GradeSettings {
     rounding_operation: RoundingOperation;
     rounding_decimals: number;
+    failing_rounding?: FailingRounding | null;
+    failing_constant?: string | null; // CONSTANTE's: a number or a special mark's code
     capture_format: CaptureFormat;
     capture_decimals: number | null; // with numbers: decimals typed (0: whole)
     display_format: DisplayFormat;
@@ -32,6 +37,8 @@ export interface GradeTermRule {
     average_mode: AverageMode;
     rounding_operation?: RoundingOperation | null;
     rounding_decimals?: number | null;
+    failing_rounding?: FailingRounding | null;
+    failing_constant?: string | null;
     display_format?: DisplayFormat | null;
     letter_scale?: LetterScaleEntry[] | null;
 }

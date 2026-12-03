@@ -145,6 +145,9 @@ export interface ReportCourse {
     academic_stage_id?: string | null;
     is_root?: boolean | null;
     divisible?: boolean | null;
+    // A sub-course of the block the student takes a divisible course for
+    // (it goes below that course).
+    block_id?: string | null;
 }
 
 export interface ReportTerm {

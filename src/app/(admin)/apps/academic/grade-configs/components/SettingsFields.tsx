@@ -1,7 +1,13 @@
 import { KeyboardEvent } from "react";
 
 import { SelectOption } from "../../hooks/useAcademicOptions";
-import { CAPTURE_OPTIONS, DISPLAY_OPTIONS, ROUNDING_OPTIONS, SPECIAL_EFFECT_OPTIONS } from "../constants";
+import {
+    CAPTURE_OPTIONS,
+    DISPLAY_OPTIONS,
+    FAILING_ROUNDING_OPTIONS,
+    ROUNDING_OPTIONS,
+    SPECIAL_EFFECT_OPTIONS,
+} from "../constants";
 import { LetterRow, SettingsForm, SpecialRow, emptyLetter, emptySpecial } from "../lib/configForm";
 
 // The fields of a group of grade settings, for the config and its rules.
@@ -71,7 +77,7 @@ const DecimalsField = ({
 );
 
 export const RoundingFields = ({ settings, onChange }: { settings: SettingsForm; onChange: Patch }) => (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <ChoiceField
             label="Redondeo"
             value={settings.rounding_operation}
@@ -84,6 +90,32 @@ export const RoundingFields = ({ settings, onChange }: { settings: SettingsForm;
             value={settings.rounding_decimals}
             onChange={(value) => onChange({ rounding_decimals: value })}
         />
+        <ChoiceField
+            label="Reprobadas"
+            value={settings.failing_rounding}
+            options={FAILING_ROUNDING_OPTIONS}
+            onChange={(value) => onChange({ failing_rounding: value as SettingsForm["failing_rounding"] })}
+            hint="Un resultado menor a la mínima aprobatoria (sin redondear) se redondea así."
+        />
+        {settings.failing_rounding === "CONSTANTE" && (
+            <div className="form-control">
+                <label className="label">
+                    <span className="label-text">Valor de las reprobadas</span>
+                </label>
+                <input
+                    type="text"
+                    className="input input-bordered w-full font-mono uppercase"
+                    value={settings.failing_constant}
+                    maxLength={10}
+                    placeholder="Ej. RR o 5"
+                    onChange={(e) => onChange({ failing_constant: e.target.value })}
+                />
+                <span className="text-base-content/60 mt-1 text-xs">
+                    Reemplaza la calificación calculada: un número de la escala o el código de una marca especial
+                    (cuenta como su efecto).
+                </span>
+            </div>
+        )}
     </div>
 );
 

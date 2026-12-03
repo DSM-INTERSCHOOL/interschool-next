@@ -12,7 +12,7 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { deleteFormula, getFormulas } from "@/services/formula.service";
 
 import { ErrorAlert } from "../components/FormFields";
-import { fieldLabel, formatTimestamp, formulaCreatePath, formulaEditPath } from "./constants";
+import { fieldLabel, formatTimestamp, formulaCreatePath, formulaEditPath, sortFields } from "./constants";
 
 // The catalog of formulas: result terms in formula mode take one of them.
 export default function FormulasListPage() {
@@ -130,7 +130,7 @@ export default function FormulasListPage() {
                                                     </td>
                                                     <td>
                                                         <div className="flex flex-wrap gap-1">
-                                                            {(formula.outputs ?? []).map((code) => (
+                                                            {sortFields(formula.outputs ?? []).map((code) => (
                                                                 <span
                                                                     key={code}
                                                                     className="badge badge-sm badge-soft badge-primary"
