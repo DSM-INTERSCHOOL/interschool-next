@@ -46,8 +46,13 @@ export interface Closing {
     group_id: string | null;
     course_id: string | null;
     person_id: string | null;
+    // a closing by term: by its dates (closed when its closing time plus
+    // the grace days are past, reopened when its closing time moves later)
+    academic_stage_id: string | null;
+    term_id: string | null;
+    term_closing_time: string | null;
     scope: RecordScope;
-    mode: string;
+    mode: string; // MANUAL | AUTO (a term's, by its dates)
     status: "CERRADO" | "REABIERTO";
     students: number;
     rows_created: number;
@@ -113,6 +118,29 @@ export const requestReconciliation = async (academicYearId: string): Promise<Rec
 
 export const getReconciliation = async (academicYearId: string): Promise<Reconciliation> => {
     const response = await api.get<Reconciliation>(`${base()}/reconciliation`, {
+        params: { academic_year_id: academicYearId },
+    });
+    return response.data;
+};
+
+// What the academic record couldn't take: changes to closed terms or years
+// (CHANGED_AFTER_CLOSE) and terms the automatic closing couldn't close
+// (TERM_CLOSE_BLOCKED).
+export interface RecordIssue {
+    id: number;
+    academic_year_id: string | null;
+    academic_stage_id: string | null;
+    person_id: string | null;
+    course_id: string | null;
+    term_id: string | null;
+    type: string;
+    detail: { message?: string; change?: string; count?: number; issues?: { type: string; message?: string }[] };
+    source: string;
+    created: string;
+}
+
+export const getRecordIssues = async (academicYearId: string): Promise<RecordIssue[]> => {
+    const response = await api.get<RecordIssue[]>(`${base()}/issues`, {
         params: { academic_year_id: academicYearId },
     });
     return response.data;

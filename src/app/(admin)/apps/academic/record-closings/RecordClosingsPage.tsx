@@ -9,10 +9,12 @@ import {
     ClosingIssue,
     ClosingReport,
     Reconciliation,
+    RecordIssue,
     RecordScope,
     closeAcademicRecords,
     getClosings,
     getReconciliation,
+    getRecordIssues,
     reopenClosing,
     requestReconciliation,
 } from "@/services/academicRecord.service";
@@ -163,6 +165,70 @@ function ReconciliationCard({ yearValue }: { yearValue: string }) {
                             </div>
                         )}
                     </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+const RECORD_ISSUE_LABELS: Record<string, string> = {
+    CHANGED_AFTER_CLOSE: "Cambios después del cierre",
+    TERM_CLOSE_BLOCKED: "Periodos que no se pudieron cerrar automáticamente",
+};
+
+// The year's open issues of the record: changes the closed terms or years
+// didn't take (reopen to let them in) and terms the automatic closing
+// couldn't close (tried again every day). Reloaded with the closings.
+function IssuesCard({ yearValue, closings }: { yearValue: string; closings: Closing[] }) {
+    const [issues, setIssues] = useState<RecordIssue[]>([]);
+    const [error, setError] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
+
+    useEffect(() => {
+        if (!yearValue) return;
+        getRecordIssues(yearValue)
+            .then((data) => {
+                setIssues(data);
+                setError(null);
+            })
+            .catch((err) => setError(getApiErrorMessage(err, "No se pudieron cargar las incidencias")));
+    }, [yearValue, closings]);
+
+    if (!error && issues.length === 0) return null;
+    const byType = issues.reduce<Record<string, number>>((acc, issue) => {
+        acc[issue.type] = (acc[issue.type] ?? 0) + 1;
+        return acc;
+    }, {});
+    return (
+        <div className="card bg-base-100 shadow-lg">
+            <div className="card-body">
+                <h3 className="font-medium">Incidencias del historial</h3>
+                <ErrorAlert message={error} />
+                <div className="text-sm">
+                    {Object.entries(byType)
+                        .map(([type, count]) => `${RECORD_ISSUE_LABELS[type] ?? type} (${count})`)
+                        .join(", ")}
+                </div>
+                <button type="button" className="btn btn-link btn-xs self-start px-0" onClick={() => setOpen(!open)}>
+                    {open ? "Ocultar detalle" : "Ver detalle"}
+                </button>
+                {open && (
+                    <ul className="max-h-64 list-disc overflow-y-auto pl-5 text-sm">
+                        {issues.map((issue) => (
+                            <li key={issue.id}>
+                                {[
+                                    issue.term_id && `Periodo ${issue.term_id}`,
+                                    issue.academic_stage_id && `etapa ${issue.academic_stage_id}`,
+                                    issue.person_id && `alumno ${issue.person_id}`,
+                                    issue.course_id,
+                                    issue.detail?.message,
+                                    ...(issue.detail?.issues ?? []).slice(0, 3).map((i) => i.message ?? i.type),
+                                ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                            </li>
+                        ))}
+                    </ul>
                 )}
             </div>
         </div>
@@ -373,6 +439,8 @@ export default function RecordClosingsPage() {
 
                 <ReconciliationCard yearValue={yearValue} />
 
+                <IssuesCard yearValue={yearValue} closings={closings} />
+
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
                         <h3 className="font-medium">Cierres del ciclo</h3>
@@ -401,17 +469,23 @@ export default function RecordClosingsPage() {
                                             <tr key={closing.id}>
                                                 <td>{closing.id}</td>
                                                 <td>
-                                                    {closing.group_id
-                                                        ? `Grupo ${closing.group_id}`
-                                                        : closing.person_id
-                                                          ? `Alumno ${closing.person_id}`
-                                                          : "Todo el ciclo"}
+                                                    {closing.term_id
+                                                        ? `Periodo ${closing.term_id}${closing.academic_stage_id ? ` · etapa ${closing.academic_stage_id}` : ""}`
+                                                        : closing.group_id
+                                                          ? `Grupo ${closing.group_id}`
+                                                          : closing.person_id
+                                                            ? `Alumno ${closing.person_id}`
+                                                            : "Todo el ciclo"}
                                                 </td>
                                                 <td>{closing.scope === "FULL" ? "Completo" : "Materias"}</td>
                                                 <td className="text-right tabular-nums">{closing.students}</td>
                                                 <td className="text-xs">
                                                     {formatDate(closing.created)}
-                                                    {closing.created_by ? ` · ${closing.created_by}` : ""}
+                                                    {closing.mode === "AUTO"
+                                                        ? ` · por fecha${closing.term_closing_time ? ` (${closing.term_closing_time})` : ""}`
+                                                        : closing.created_by
+                                                          ? ` · ${closing.created_by}`
+                                                          : ""}
                                                 </td>
                                                 <td className="text-xs">
                                                     {closing.status === "CERRADO" ? (
@@ -427,7 +501,8 @@ export default function RecordClosingsPage() {
                                                     )}
                                                 </td>
                                                 <td className="text-right">
-                                                    {closing.status === "CERRADO" && (
+                                                    {/* a term opens and closes with its dates */}
+                                                    {closing.status === "CERRADO" && !closing.term_id && (
                                                         <button
                                                             type="button"
                                                             className="btn btn-ghost btn-xs"
