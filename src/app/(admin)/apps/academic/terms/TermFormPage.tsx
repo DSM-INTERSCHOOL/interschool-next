@@ -6,7 +6,7 @@ import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { TermKey } from "@/interfaces/ITerm";
 
-import { CheckboxField, ErrorAlert, FormSection, SelectField, TextField } from "../components/FormFields";
+import { CheckboxField, ErrorAlert, FieldShell, FormSection, SelectField, TextField } from "../components/FormFields";
 import { RELATION_AGGREGATION_OPTIONS } from "../curriculums/constants";
 import { FormulaRecalcModal } from "../formulas/components/FormulaRecalcModal";
 import { FORMULAS_PATH, formulaCreatePath } from "../formulas/constants";
@@ -15,11 +15,13 @@ import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { SubTermsModal } from "./components/SubTermsModal";
 import {
     CALCULATION_MODE_OPTIONS,
-    TERM_STATUS_OPTIONS,
+    TERM_DATE_STATUS,
     TERM_TYPE_OPTIONS,
+    fromDateTimeInput,
     isCalculatedType,
     onlyDigits,
     optionLabel,
+    termDateStatus,
     termsListPath,
 } from "./constants";
 import { TermFormData, useTermForm } from "./hooks";
@@ -122,6 +124,11 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
     const selectedFormula = formulas.find((formula) => formula.formula_id === formData.formula_id);
     const aggregationLabel = (value: string) => optionLabel(RELATION_AGGREGATION_OPTIONS, value);
     const weighted = weightedAttributes(definition.attributes);
+    // open or closed by its dates alone (as they're being edited)
+    const dateStatus =
+        TERM_DATE_STATUS[
+            termDateStatus(fromDateTimeInput(formData.opening_time), fromDateTimeInput(formData.closing_time))
+        ];
 
     return (
         <div className="card bg-base-100 shadow-lg">
@@ -146,15 +153,6 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                             disabled={isEdit}
                             hint={lockedHint}
                         />
-                        <SelectField
-                            label="Nivel académico"
-                            value={formData.academic_stage_id}
-                            options={stages}
-                            onChange={text("academic_stage_id")}
-                            placeholder="Selecciona un nivel"
-                            disabled={isEdit}
-                            hint={lockedHint}
-                        />
                         <TextField
                             label="Clave"
                             value={formData.term_id}
@@ -175,6 +173,18 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                             value={formData.description}
                             onChange={text("description")}
                             placeholder="Ej. P1"
+                        />
+                    </div>
+                    {/* where it applies: the stage and, optionally, a program and modality of it */}
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+                        <SelectField
+                            label="Nivel académico"
+                            value={formData.academic_stage_id}
+                            options={stages}
+                            onChange={text("academic_stage_id")}
+                            placeholder="Selecciona un nivel"
+                            disabled={isEdit}
+                            hint={lockedHint}
                         />
                         <SelectField
                             label="Programa"
@@ -221,12 +231,11 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                                 placeholder="De sus periodos dependientes"
                             />
                         )}
-                        <SelectField
-                            label="Estado"
-                            value={formData.status}
-                            options={TERM_STATUS_OPTIONS}
-                            onChange={text("status")}
-                        />
+                        <FieldShell label="Estado" hint="Según sus fechas de apertura y cierre.">
+                            <div className="flex h-10 items-center">
+                                <span className={`badge badge-soft ${dateStatus.badge}`}>{dateStatus.label}</span>
+                            </div>
+                        </FieldShell>
                     </div>
                 </FormSection>
 
@@ -383,7 +392,7 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                 )}
 
                 <FormSection title="Captura y publicación">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                         <TextField
                             label="Apertura de captura"
                             type="datetime-local"
@@ -402,6 +411,8 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                             value={formData.publication_time}
                             onChange={text("publication_time")}
                         />
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
                         <TextField
                             label="Inicio de asistencia"
                             type="date"

@@ -36,7 +36,6 @@ export interface TermFormData {
     academic_program_id: string;
     academic_modality_id: string;
     type: string;
-    status: string;
     opening_time: string;
     closing_time: string;
     publication_time: string;
@@ -60,7 +59,6 @@ const emptyForm = (year = "", stage = ""): TermFormData => ({
     academic_program_id: "",
     academic_modality_id: "",
     type: "ORDINARIO",
-    status: "ABIERTO",
     opening_time: "",
     closing_time: "",
     publication_time: "",
@@ -140,7 +138,6 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                     academic_program_id: term.academic_program_id ?? "",
                     academic_modality_id: term.academic_modality_id ?? "",
                     type: term.type ?? "",
-                    status: term.status ?? "",
                     opening_time: toDateTimeInput(term.opening_time),
                     closing_time: toDateTimeInput(term.closing_time),
                     publication_time: toDateTimeInput(term.publication_time),
@@ -308,7 +305,6 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                 academic_program_id: orNull(formData.academic_program_id),
                 academic_modality_id: orNull(formData.academic_modality_id),
                 type: orNull(formData.type),
-                status: orNull(formData.status),
                 opening_time: fromDateTimeInput(formData.opening_time),
                 closing_time: fromDateTimeInput(formData.closing_time),
                 publication_time: fromDateTimeInput(formData.publication_time),

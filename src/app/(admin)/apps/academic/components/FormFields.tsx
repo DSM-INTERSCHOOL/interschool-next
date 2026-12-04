@@ -9,7 +9,7 @@ interface FieldShellProps {
     children: ReactNode;
 }
 
-const FieldShell = ({ label, hint, className = "", children }: FieldShellProps) => (
+export const FieldShell = ({ label, hint, className = "", children }: FieldShellProps) => (
     <div className={`form-control ${className}`}>
         <label className="label">
             <span className="label-text">{label}</span>

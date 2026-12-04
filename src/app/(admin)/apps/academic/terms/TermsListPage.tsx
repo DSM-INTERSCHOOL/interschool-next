@@ -13,11 +13,12 @@ import { ErrorAlert } from "../components/FormFields";
 import { SelectOption, useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import {
-    TERM_STATUS_OPTIONS,
+    TERM_DATE_STATUS,
     TERM_TYPE_OPTIONS,
     formatDateTime,
     optionLabel,
     termCreatePath,
+    termDateStatus,
     termEditPath,
     termKeyOf,
 } from "./constants";
@@ -193,10 +194,22 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                                             {optionLabel(TERM_TYPE_OPTIONS, term.type)}
                                                         </td>
                                                         <td>
-                                                            <span
-                                                                className={`badge badge-sm badge-soft whitespace-nowrap ${term.status === "ABIERTO" ? "badge-success" : "badge-ghost"}`}>
-                                                                {optionLabel(TERM_STATUS_OPTIONS, term.status)}
-                                                            </span>
+                                                            {(() => {
+                                                                const status =
+                                                                    TERM_DATE_STATUS[
+                                                                        termDateStatus(
+                                                                            term.opening_time,
+                                                                            term.closing_time,
+                                                                        )
+                                                                    ];
+                                                                return (
+                                                                    <span
+                                                                        title="Según sus fechas de apertura y cierre"
+                                                                        className={`badge badge-sm badge-soft whitespace-nowrap ${status.badge}`}>
+                                                                        {status.label}
+                                                                    </span>
+                                                                );
+                                                            })()}
                                                         </td>
                                                         <td className="text-sm whitespace-nowrap">
                                                             {formatDateTime(term.opening_time)}

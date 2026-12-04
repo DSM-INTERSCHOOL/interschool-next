@@ -4,10 +4,36 @@ import { SelectOption } from "../hooks/useAcademicOptions";
 
 export const TERMS_PATH = "/apps/academic/terms";
 
-export const TERM_STATUS_OPTIONS: SelectOption[] = [
-    { value: "ABIERTO", label: "Abierto" },
-    { value: "CERRADO", label: "Cerrado" },
-];
+// "YYYY-MM-DD HH:MM:SS" in local time, the format terms store.
+export const nowText = () => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+};
+
+// A term is open or closed by its dates alone: its capture window, from its
+// opening to its closing time (the academic record follows them too). There
+// is no status to set by hand.
+export type TermDateStatus = "POR_ABRIR" | "ABIERTO" | "CERRADO" | "SIN_FECHAS";
+
+export const TERM_DATE_STATUS: Record<TermDateStatus, { label: string; badge: string }> = {
+    POR_ABRIR: { label: "Por abrir", badge: "badge-info" },
+    ABIERTO: { label: "Abierto", badge: "badge-success" },
+    CERRADO: { label: "Cerrado", badge: "badge-ghost" },
+    SIN_FECHAS: { label: "Sin fechas", badge: "badge-warning" },
+};
+
+// Times as terms store them ("YYYY-MM-DD HH:MM:SS"), compared as text.
+export const termDateStatus = (
+    openingTime?: string | null,
+    closingTime?: string | null,
+    now: string = nowText(),
+): TermDateStatus => {
+    if (!openingTime || !closingTime) return "SIN_FECHAS";
+    if (now < openingTime) return "POR_ABRIR";
+    if (now > closingTime) return "CERRADO";
+    return "ABIERTO";
+};
 
 // The type of a term. Ordinary terms and sub-terms are captured; result and
 // final terms are calculated from other terms (their dependents), and a grade
