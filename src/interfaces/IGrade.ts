@@ -34,6 +34,9 @@ export interface GradeCreate extends GradeValues {
     term_id: string;
     person_id: string;
     course_id: string;
+    // who captures (the session's person)
+    created_by?: string | null;
+    modified_by?: string | null;
 }
 
 // How a course's grades are captured and shown (its GradeConfig).

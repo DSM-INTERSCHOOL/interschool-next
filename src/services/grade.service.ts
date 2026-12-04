@@ -109,8 +109,19 @@ export const getRecalcStatus = async ({
     return response.data;
 };
 
-export const deleteGrade = async ({ schoolId, gradeId }: ServiceArgs & { gradeId: string }): Promise<void> => {
-    await courseApi.delete(`/${schoolId}/grades/${encodeURIComponent(gradeId)}`);
+// Deletes the grade and recalculates its parents without it (the terms
+// calculated from them by the API's recalculation queue, from `recalcSince`).
+export const deleteGrade = async ({
+    schoolId,
+    gradeId,
+}: ServiceArgs & { gradeId: string }): Promise<{ formulaWarnings: FormulaWarning[]; recalcSince: string | null }> => {
+    const response = await courseApi.delete<{ formula_warnings?: FormulaWarning[]; recalc_since?: string }>(
+        `/${schoolId}/grades/${encodeURIComponent(gradeId)}`,
+    );
+    return {
+        formulaWarnings: response.data?.formula_warnings ?? [],
+        recalcSince: response.data?.recalc_since ?? null,
+    };
 };
 
 const coursePath = (schoolId: ServiceArgs["schoolId"], courseId: string) =>

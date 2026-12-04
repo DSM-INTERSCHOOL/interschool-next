@@ -16,6 +16,7 @@ import {
     getRecalcStatus,
     saveGrades,
 } from "@/services/grade.service";
+import { useAuthStore } from "@/store/useAuthStore";
 
 import { GradeFileError, ParsedGradeFile } from "../lib/gradeFile";
 import { MarkFormat, markFormat, markPayload } from "../lib/gradeFormat";
@@ -347,6 +348,9 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                 ([a], [b]) => (tree.byId.get(b)?.depth ?? 0) - (tree.byId.get(a)?.depth ?? 0),
             );
             const payload: GradeCreate[] = [];
+            // who captures: the session's person
+            const author = useAuthStore.getState().personId;
+            const by = author ? String(author) : null;
             for (const [courseId, personIds] of ordered) {
                 const course = tree.byId.get(courseId)!.course;
                 const values = personIds.map((personId) => ({
@@ -362,11 +366,20 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                         ATTRIBUTE_KEYS.every((attribute) => !values[attribute]) &&
                         grades.has(gradeKey(courseId, personId)),
                 );
-                await Promise.all(
+                const deleted = await Promise.all(
                     toDelete.map(({ personId }) =>
                         deleteGrade({ schoolId, gradeId: grades.get(gradeKey(courseId, personId))!.grade_id }),
                     ),
                 );
+                deleted.forEach(({ formulaWarnings: failed, recalcSince: since }, i) => {
+                    failed.forEach((warning) =>
+                        warnings.set(`${warning.course_id}|${warning.term_id}|${warning.person_id}`, warning),
+                    );
+                    if (since) {
+                        recalcSince ??= since;
+                        recalcPeople.add(toDelete[i].personId);
+                    }
+                });
                 saved += toDelete.length;
                 values
                     .filter(({ values }) => ATTRIBUTE_KEYS.some((attribute) => values[attribute]))
@@ -379,6 +392,8 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                             term_id: termId,
                             person_id: personId,
                             course_id: courseId,
+                            created_by: by,
+                            modified_by: by,
                             ...(Object.fromEntries(
                                 ATTRIBUTE_KEYS.map((attribute) => [attribute, values[attribute] || null]),
                             ) as Record<GradeAttributeKey, string | null>),
@@ -399,7 +414,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                     propagate: true,
                 });
                 if (recalcPending && since) {
-                    recalcSince = since;
+                    recalcSince ??= since;
                     payload.forEach(({ person_id }) => recalcPeople.add(person_id));
                 }
                 failed.forEach((warning) =>

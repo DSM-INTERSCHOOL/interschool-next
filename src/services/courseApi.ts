@@ -17,7 +17,7 @@ const courseApi = axios.create({
 // Interceptor para agregar el token, x-url-origin y x-device-id a todas las peticiones
 courseApi.interceptors.request.use(
     (config) => {
-        const token = useAuthStore.getState().token;
+        const { token, personId } = useAuthStore.getState();
         const { portalName } = getOrgConfig();
 
         if (token) {
@@ -28,6 +28,10 @@ courseApi.interceptors.request.use(
         }
 
         config.headers["x-device-id"] = getDeviceId();
+        // who does it: stamped on the grades it saves (created_by, modified_by)
+        if (personId) {
+            config.headers["x-person-id"] = String(personId);
+        }
 
         return config;
     },
