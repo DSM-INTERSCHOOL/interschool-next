@@ -1,4 +1,14 @@
-import { SubTermRead, TermCreate, TermKey, TermRead, TermRelationPayload, TermUpdate } from "@/interfaces/ITerm";
+import {
+    StageTeacher,
+    SubTermRead,
+    TermCreate,
+    TermExtension,
+    TermExtensionCreate,
+    TermKey,
+    TermRead,
+    TermRelationPayload,
+    TermUpdate,
+} from "@/interfaces/ITerm";
 
 import courseApi from "./courseApi";
 
@@ -78,4 +88,61 @@ export const disassociateSubTerm = async ({
     ...key
 }: ServiceArgs & TermKey & { subTermId: string }): Promise<void> => {
     await courseApi.delete(`${termPath(schoolId, key)}/subterms/${encodeURIComponent(subTermId)}`);
+};
+
+// ------------------------------------------------ capture extensions
+
+export const getTermExtensions = async ({
+    schoolId,
+    includeRevoked = false,
+    ...key
+}: ServiceArgs & TermKey & { includeRevoked?: boolean }): Promise<TermExtension[]> => {
+    const response = await courseApi.get<TermExtension[]>(`${termPath(schoolId, key)}/extensions`, {
+        params: includeRevoked ? { include_revoked: true } : undefined,
+    });
+    return response.data;
+};
+
+export const createTermExtension = async ({
+    schoolId,
+    dto,
+    ...key
+}: ServiceArgs & TermKey & { dto: TermExtensionCreate }): Promise<TermExtension> => {
+    const response = await courseApi.post<TermExtension>(`${termPath(schoolId, key)}/extensions`, dto);
+    return response.data;
+};
+
+export const revokeTermExtension = async ({
+    schoolId,
+    extensionId,
+}: ServiceArgs & { extensionId: string }): Promise<TermExtension> => {
+    const response = await courseApi.delete<TermExtension>(
+        `/${schoolId}/term-extensions/${encodeURIComponent(extensionId)}`,
+    );
+    return response.data;
+};
+
+// The teachers of a year's stage, with their top courses.
+export const getStageTeachers = async ({
+    schoolId,
+    academicYearId,
+    academicStageId,
+}: ServiceArgs & { academicYearId: string; academicStageId: string }): Promise<StageTeacher[]> => {
+    const response = await courseApi.get<StageTeacher[]>(
+        `/${schoolId}/academic-years/${encodeURIComponent(academicYearId)}/academic-stages/${encodeURIComponent(academicStageId)}/teachers`,
+    );
+    return response.data;
+};
+
+// The teacher's capture extensions in force.
+export const getPersonTermExtensions = async ({
+    schoolId,
+    personId,
+    academicYearId,
+}: ServiceArgs & { personId: string; academicYearId?: string }): Promise<TermExtension[]> => {
+    const response = await courseApi.get<TermExtension[]>(
+        `/${schoolId}/persons/${encodeURIComponent(personId)}/term-extensions`,
+        { params: academicYearId ? { academic_year_id: academicYearId } : undefined },
+    );
+    return response.data;
 };

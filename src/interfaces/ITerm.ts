@@ -36,6 +36,41 @@ export type TermUpdate = TermFields;
 export interface TermRead extends TermCreate {
     created?: string | null;
     modified?: string | null;
+    // capture extensions for some teachers in force (in lists)
+    active_extensions?: number | null;
+}
+
+// A later closing time of the term's capture for a teacher: in all their
+// courses of the term's stage, or only in `course_ids` (their top courses).
+// The term's dates bind only the teachers' capture.
+export interface TermExtension {
+    extension_id: string;
+    academic_year_id: string;
+    academic_stage_id: string;
+    term_id: string;
+    person_id: string;
+    person_name?: string;
+    course_ids: string[];
+    closing_time: string;
+    reason: string;
+    created: string;
+    created_by?: string | null;
+    revoked?: string | null;
+    revoked_by?: string | null;
+}
+
+export interface TermExtensionCreate {
+    person_id: string;
+    course_ids: string[];
+    closing_time: string;
+    reason: string;
+}
+
+// A teacher of a year's stage, with their top courses.
+export interface StageTeacher {
+    person_id: string;
+    name: string;
+    courses: { course_id: string; name: string; group_id?: string | null; academic_program_id?: string | null }[];
 }
 
 // How a sub-term is aggregated into the term calculated from it (parallel

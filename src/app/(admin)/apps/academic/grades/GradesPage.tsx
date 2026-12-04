@@ -32,7 +32,8 @@ export default function GradesPage() {
         term,
         error: filtersError,
     } = useGradeFilters();
-    const capture = useGradeCapture(course?.course_id ?? "", selection.termId);
+    // the administrative capture: not bound by the terms' dates
+    const capture = useGradeCapture(course?.course_id ?? "", selection.termId, "ADMIN");
     const { dirtyCount, discardChanges } = capture;
     const { closedReason } = useTermWindow(selection.academicYearId, selection.academicStageId, selection.termId);
     const [pending, setPending] = useState<PendingChange>(null);

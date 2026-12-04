@@ -50,11 +50,17 @@ export interface FormulaWarning {
 // formulas that failed); the terms calculated from them are left to the API's
 // recalculation queue (`recalcPending`, asked with getRecalcStatus from
 // `recalcSince`).
+// Who captures: a teacher (bound by the term's dates, or their extension)
+// or the administrative capture (not bound by them). The API checks it.
+export type CaptureRole = "TEACHER" | "ADMIN";
+const captureHeaders = (mode?: CaptureRole) => (mode ? { "x-capture-mode": mode } : undefined);
+
 export const saveGrades = async ({
     schoolId,
     grades,
     propagate = false,
-}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean }): Promise<{
+    mode,
+}: ServiceArgs & { grades: GradeCreate[]; propagate?: boolean; mode?: CaptureRole }): Promise<{
     statuses: GradeSaveStatus[];
     formulaWarnings: FormulaWarning[];
     recalcPending: boolean;
@@ -67,7 +73,10 @@ export const saveGrades = async ({
             recalc_pending?: boolean;
             recalc_since?: string;
         }
-    >(`/${schoolId}/grades`, grades, { params: propagate ? { propagate: true } : undefined });
+    >(`/${schoolId}/grades`, grades, {
+        params: propagate ? { propagate: true } : undefined,
+        headers: captureHeaders(mode),
+    });
     return {
         statuses: response.data.statuses ?? [],
         formulaWarnings: response.data.formula_warnings ?? [],
@@ -114,9 +123,14 @@ export const getRecalcStatus = async ({
 export const deleteGrade = async ({
     schoolId,
     gradeId,
-}: ServiceArgs & { gradeId: string }): Promise<{ formulaWarnings: FormulaWarning[]; recalcSince: string | null }> => {
+    mode,
+}: ServiceArgs & { gradeId: string; mode?: CaptureRole }): Promise<{
+    formulaWarnings: FormulaWarning[];
+    recalcSince: string | null;
+}> => {
     const response = await courseApi.delete<{ formula_warnings?: FormulaWarning[]; recalc_since?: string }>(
         `/${schoolId}/grades/${encodeURIComponent(gradeId)}`,
+        { headers: captureHeaders(mode) },
     );
     return {
         formulaWarnings: response.data?.formula_warnings ?? [],
@@ -145,9 +159,11 @@ export const deleteSubGrades = async ({
     schoolId,
     courseId,
     termId,
-}: ServiceArgs & { courseId: string; termId: string }): Promise<number> => {
+    mode,
+}: ServiceArgs & { courseId: string; termId: string; mode?: CaptureRole }): Promise<number> => {
     const response = await courseApi.delete<{ deleted: number }>(`${coursePath(schoolId, courseId)}/sub-grades`, {
         params: { term_id: termId },
+        headers: captureHeaders(mode),
     });
     return response.data.deleted;
 };
@@ -158,9 +174,11 @@ export const deleteOwnGrades = async ({
     schoolId,
     courseId,
     termId,
-}: ServiceArgs & { courseId: string; termId: string }): Promise<number> => {
+    mode,
+}: ServiceArgs & { courseId: string; termId: string; mode?: CaptureRole }): Promise<number> => {
     const response = await courseApi.delete<{ deleted: number }>(`${coursePath(schoolId, courseId)}/own-grades`, {
         params: { term_id: termId },
+        headers: captureHeaders(mode),
     });
     return response.data.deleted;
 };

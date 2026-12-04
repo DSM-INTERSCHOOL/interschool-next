@@ -7,6 +7,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getCurriculum } from "@/services/curriculum.service";
 import {
+    CaptureRole,
     FormulaWarning,
     RecalcFailure,
     deleteGrade,
@@ -54,7 +55,9 @@ const splitKey = (key: string) => {
 // The capture of a course and everything below it in a term. Changes are
 // kept per course and student while navigating the tree, and saved together;
 // saving recomputes the parent courses up to the root.
-export const useGradeCapture = (courseId: string, termId: string) => {
+// `mode`: the teacher's capture (bound by the term's dates, checked by the
+// API too) or the administrative one.
+export const useGradeCapture = (courseId: string, termId: string, mode: CaptureRole = "TEACHER") => {
     const [sheet, setSheet] = useState<GradeSheet | null>(null);
     const [currentId, setCurrentId] = useState(courseId);
     const [edits, setEdits] = useState<Edits>(new Map());
@@ -368,7 +371,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                 );
                 const deleted = await Promise.all(
                     toDelete.map(({ personId }) =>
-                        deleteGrade({ schoolId, gradeId: grades.get(gradeKey(courseId, personId))!.grade_id }),
+                        deleteGrade({ schoolId, gradeId: grades.get(gradeKey(courseId, personId))!.grade_id, mode }),
                     ),
                 );
                 deleted.forEach(({ formulaWarnings: failed, recalcSince: since }, i) => {
@@ -412,6 +415,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                     schoolId,
                     grades: payload,
                     propagate: true,
+                    mode,
                 });
                 if (recalcPending && since) {
                     recalcSince ??= since;
@@ -447,6 +451,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             schoolId: getOrgConfig().schoolId,
             courseId: node.course.course_id,
             termId,
+            mode,
         });
         setDirectOverrides((prev) => new Set(prev).add(node.course.course_id));
         await load(true);
@@ -464,6 +469,7 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             schoolId: getOrgConfig().schoolId,
             courseId: node.course.course_id,
             termId,
+            mode,
         });
         setDirectOverrides((prev) => {
             const next = new Set(prev);

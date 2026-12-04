@@ -13,6 +13,7 @@ import { FORMULAS_PATH, formulaCreatePath } from "../formulas/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { SubTermsModal } from "./components/SubTermsModal";
+import { TermExtensions } from "./components/TermExtensions";
 import {
     CALCULATION_MODE_OPTIONS,
     TERM_DATE_STATUS,
@@ -427,6 +428,10 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                         />
                     </div>
                 </FormSection>
+
+                {isEdit && termKey && (
+                    <TermExtensions termKey={termKey} closingTime={fromDateTimeInput(formData.closing_time)} />
+                )}
 
                 <FormSection title="Filtro">
                     <CheckboxField

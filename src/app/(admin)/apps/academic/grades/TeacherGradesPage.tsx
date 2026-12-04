@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
+import { formatDateTime } from "../terms/constants";
 import { GradeCapture } from "./components/GradeCapture";
 import { SelectionFrame, optionLabel } from "./components/SelectionFrame";
 import { TeacherSelection, useGradeCapture, useTeacherCourses, useTermWindow, useUnsavedWarning } from "./hooks";
@@ -33,7 +34,13 @@ export default function TeacherGradesPage() {
     } = useTeacherCourses(personId);
     const capture = useGradeCapture(course?.course_id ?? "", selection.termId);
     const { dirtyCount, discardChanges } = capture;
-    const { closedReason } = useTermWindow(selection.academicYearId, course?.academic_stage_id ?? "", selection.termId);
+    // the term's dates, or the teacher's extension in the course
+    const { closedReason, extension } = useTermWindow(
+        selection.academicYearId,
+        course?.academic_stage_id ?? "",
+        selection.termId,
+        { personId, courseId: course?.course_id ?? "" },
+    );
     const [pending, setPending] = useState<PendingChange>(null);
 
     useUnsavedWarning(dirtyCount > 0);
@@ -115,6 +122,15 @@ export default function TeacherGradesPage() {
                 {ready && (
                     <div className="card bg-base-100 shadow-lg">
                         <div className="card-body">
+                            {extension && (
+                                <div className="alert alert-info mb-3">
+                                    <span className="iconify lucide--calendar-clock size-5"></span>
+                                    <div>
+                                        Tienes la captura extendida hasta el {formatDateTime(extension.closing_time)}
+                                        {extension.reason ? ` (${extension.reason})` : ""}.
+                                    </div>
+                                </div>
+                            )}
                             <GradeCapture
                                 capture={capture}
                                 termLabel={term?.description || selection.termId}

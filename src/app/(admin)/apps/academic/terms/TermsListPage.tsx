@@ -203,10 +203,19 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                                                         )
                                                                     ];
                                                                 return (
-                                                                    <span
-                                                                        title="Según sus fechas de apertura y cierre"
-                                                                        className={`badge badge-sm badge-soft whitespace-nowrap ${status.badge}`}>
-                                                                        {status.label}
+                                                                    <span className="flex items-center gap-1">
+                                                                        <span
+                                                                            title="Según sus fechas de apertura y cierre"
+                                                                            className={`badge badge-sm badge-soft whitespace-nowrap ${status.badge}`}>
+                                                                            {status.label}
+                                                                        </span>
+                                                                        {!!term.active_extensions && (
+                                                                            <span
+                                                                                title="Extensiones de captura vigentes para algunos profesores"
+                                                                                className="badge badge-sm badge-soft badge-warning whitespace-nowrap">
+                                                                                +{term.active_extensions} ext.
+                                                                            </span>
+                                                                        )}
                                                                     </span>
                                                                 );
                                                             })()}
