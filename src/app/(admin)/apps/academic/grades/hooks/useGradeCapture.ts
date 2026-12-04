@@ -340,11 +340,13 @@ export const useGradeCapture = (courseId: string, termId: string) => {
             const warnings = new Map<string, FormulaWarning>();
             let recalcSince: string | null = null;
             const recalcPeople = new Set<string>();
-            // One course at a time (deepest first), so each recalculation of a
-            // parent sees the children already saved.
+            // Deletions course by course (deepest first); then every grade
+            // saved in one request: the API recalculates each parent once,
+            // from the deepest course up.
             const ordered = [...byCourse.entries()].sort(
                 ([a], [b]) => (tree.byId.get(b)?.depth ?? 0) - (tree.byId.get(a)?.depth ?? 0),
             );
+            const payload: GradeCreate[] = [];
             for (const [courseId, personIds] of ordered) {
                 const course = tree.byId.get(courseId)!.course;
                 const values = personIds.map((personId) => ({
@@ -360,55 +362,54 @@ export const useGradeCapture = (courseId: string, termId: string) => {
                         ATTRIBUTE_KEYS.every((attribute) => !values[attribute]) &&
                         grades.has(gradeKey(courseId, personId)),
                 );
-                const toSave = values.filter(({ values }) => ATTRIBUTE_KEYS.some((attribute) => values[attribute]));
-
                 await Promise.all(
                     toDelete.map(({ personId }) =>
                         deleteGrade({ schoolId, gradeId: grades.get(gradeKey(courseId, personId))!.grade_id }),
                     ),
                 );
-                if (toSave.length > 0) {
-                    const payload: GradeCreate[] = toSave.map(({ personId, values }) => ({
-                        school_id: String(schoolId),
-                        academic_year_id: course.academic_year_id,
-                        group_id: course.group_id,
-                        subject_id: course.subject_id,
-                        term_id: termId,
-                        person_id: personId,
-                        course_id: courseId,
-                        ...(Object.fromEntries(
-                            ATTRIBUTE_KEYS.map((attribute) => [attribute, values[attribute] || null]),
-                        ) as Record<GradeAttributeKey, string | null>),
-                        // a letter or special mark goes in mark_letter
-                        ...markPayload(values.mark),
-                    }));
-                    const {
-                        statuses: result,
-                        formulaWarnings: failed,
-                        recalcPending,
-                        recalcSince: since,
-                    } = await saveGrades({
-                        schoolId,
-                        grades: payload,
-                        propagate: true,
-                    });
-                    if (recalcPending && since) {
-                        recalcSince ??= since;
-                        toSave.forEach(({ personId }) => recalcPeople.add(personId));
-                    }
-                    failed.forEach((warning) =>
-                        warnings.set(`${warning.course_id}|${warning.term_id}|${warning.person_id}`, warning),
-                    );
-                    const sent = new Set(toSave.map(({ personId }) => personId));
-                    const invalidStatuses = result.filter(
-                        (status) => sent.has(status.person_id) && status.status === "invalid",
-                    );
-                    const invalid = invalidStatuses.length;
-                    invalidStatuses.forEach((status) => reasons.add(status.message.replace(/^Grade \S+: /, "")));
-                    rejected += invalid;
-                    saved += toSave.length - invalid;
-                }
                 saved += toDelete.length;
+                values
+                    .filter(({ values }) => ATTRIBUTE_KEYS.some((attribute) => values[attribute]))
+                    .forEach(({ personId, values }) =>
+                        payload.push({
+                            school_id: String(schoolId),
+                            academic_year_id: course.academic_year_id,
+                            group_id: course.group_id,
+                            subject_id: course.subject_id,
+                            term_id: termId,
+                            person_id: personId,
+                            course_id: courseId,
+                            ...(Object.fromEntries(
+                                ATTRIBUTE_KEYS.map((attribute) => [attribute, values[attribute] || null]),
+                            ) as Record<GradeAttributeKey, string | null>),
+                            // a letter or special mark goes in mark_letter
+                            ...markPayload(values.mark),
+                        }),
+                    );
+            }
+            if (payload.length > 0) {
+                const {
+                    statuses: result,
+                    formulaWarnings: failed,
+                    recalcPending,
+                    recalcSince: since,
+                } = await saveGrades({
+                    schoolId,
+                    grades: payload,
+                    propagate: true,
+                });
+                if (recalcPending && since) {
+                    recalcSince = since;
+                    payload.forEach(({ person_id }) => recalcPeople.add(person_id));
+                }
+                failed.forEach((warning) =>
+                    warnings.set(`${warning.course_id}|${warning.term_id}|${warning.person_id}`, warning),
+                );
+                // a status per grade sent
+                const invalidStatuses = result.filter((status) => status.status === "invalid");
+                invalidStatuses.forEach((status) => reasons.add(status.message.replace(/^Grade \S+: /, "")));
+                rejected += invalidStatuses.length;
+                saved += payload.length - invalidStatuses.length;
             }
             await load(true);
             setFormulaWarnings([...warnings.values()]);

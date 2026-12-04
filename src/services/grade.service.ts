@@ -25,6 +25,7 @@ export const getCourseGrades = async ({
 
 export interface GradeSaveStatus {
     person_id: string;
+    course_id?: string;
     status: "valid" | "invalid";
     message: string;
 }
@@ -43,7 +44,7 @@ export interface FormulaWarning {
     cleared: boolean;
 }
 
-// Creates or updates the grades (one course and term per call). Returns the
+// Creates or updates the grades (of one term; of one or more courses). Returns the
 // status of each grade sent (invalid ones say why). `propagate` also
 // recomputes the grades of the parent courses, up to the root (with the
 // formulas that failed); the terms calculated from them are left to the API's
