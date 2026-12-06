@@ -6,7 +6,7 @@ export const GRADES_PATH = "/apps/academic/grades";
 export const GRADE_COLUMNS: { key: GradeAttributeKey; label: string }[] = [
     { key: "mark", label: "Calificación" },
     { key: "absence", label: "Faltas" },
-    { key: "behavior", label: "Comportamiento" },
+    { key: "behavior", label: "Disciplina" },
     { key: "extra1", label: "Extra 1" },
     { key: "extra2", label: "Extra 2" },
     { key: "extra3", label: "Extra 3" },

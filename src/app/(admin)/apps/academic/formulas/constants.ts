@@ -8,7 +8,7 @@ export const formulaEditPath = (formulaId: string) => `${FORMULAS_PATH}/${encode
 export const FORMULA_FIELDS: { code: string; label: string }[] = [
     { code: "C", label: "Calificación" },
     { code: "F", label: "Faltas" },
-    { code: "D", label: "Comportamiento" },
+    { code: "D", label: "Disciplina" },
     { code: "E1", label: "Extra 1" },
     { code: "E2", label: "Extra 2" },
     { code: "E3", label: "Extra 3" },

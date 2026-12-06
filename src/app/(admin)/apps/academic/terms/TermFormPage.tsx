@@ -6,7 +6,7 @@ import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { TermKey } from "@/interfaces/ITerm";
 
-import { CheckboxField, ErrorAlert, FieldShell, FormSection, SelectField, TextField } from "../components/FormFields";
+import { ErrorAlert, FieldShell, FormSection, SelectField, TextField } from "../components/FormFields";
 import { RELATION_AGGREGATION_OPTIONS } from "../curriculums/constants";
 import { FormulaRecalcModal } from "../formulas/components/FormulaRecalcModal";
 import { FORMULAS_PATH, formulaCreatePath } from "../formulas/constants";
@@ -14,6 +14,7 @@ import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { SubTermsModal } from "./components/SubTermsModal";
 import { TermExtensions } from "./components/TermExtensions";
+import { TermFilter } from "./components/TermFilter";
 import {
     CALCULATION_MODE_OPTIONS,
     TERM_DATE_STATUS,
@@ -433,28 +434,14 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                     <TermExtensions termKey={termKey} closingTime={fromDateTimeInput(formData.closing_time)} />
                 )}
 
-                <FormSection title="Filtro">
-                    <CheckboxField
-                        label="Periodo filtrado"
-                        checked={formData.is_filtered}
-                        onChange={flag("is_filtered")}
-                        hint="Aplica solo a los alumnos que cumplen la condición."
-                    />
-                    {formData.is_filtered && (
-                        <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <TextField
-                                label="Condición"
-                                value={formData.filter_condition}
-                                onChange={text("filter_condition")}
-                            />
-                            <TextField
-                                label="Fórmula"
-                                value={formData.filter_formula}
-                                onChange={text("filter_formula")}
-                            />
-                        </div>
-                    )}
-                </FormSection>
+                <TermFilter
+                    isFiltered={formData.is_filtered}
+                    condition={formData.filter_condition}
+                    formula={formData.filter_formula}
+                    onFilteredChange={flag("is_filtered")}
+                    onConditionChange={text("filter_condition")}
+                    onFormulaChange={text("filter_formula")}
+                />
 
                 <SubTermsModal
                     isOpen={defining && canDefine}

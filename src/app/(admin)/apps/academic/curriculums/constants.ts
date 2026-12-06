@@ -52,7 +52,7 @@ export const RELATION_AGGREGATION_OPTIONS: SelectOption[] = [
 export const GRADE_ATTRIBUTES = [
     { key: "mark", label: "Calificación" },
     { key: "absence", label: "Faltas" },
-    { key: "behavior", label: "Comportamiento" },
+    { key: "behavior", label: "Disciplina" },
     { key: "note", label: "Nota" },
     { key: "extra1", label: "Extra 1" },
     { key: "extra2", label: "Extra 2" },

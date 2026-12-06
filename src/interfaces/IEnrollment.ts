@@ -3,6 +3,9 @@
 export interface EnrollmentRow {
     enrollment_internal_id: string; // "{person_id}-{role_type}-{course_id}"
     role_type: string;
+    // of a teacher: TITULAR, ADJUNTO or ASISTENTE, and their order
+    teacher_role?: string | null;
+    teacher_order?: number | null;
     course_id: string;
     course_name: string;
     subject_id: string;

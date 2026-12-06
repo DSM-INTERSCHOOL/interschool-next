@@ -19,7 +19,9 @@ import { TeacherTag } from "../components/TeacherTag";
 import { courseGradeConfigPath } from "../grade-configs/constants";
 import {
     TeacherRef,
+    TeacherRole,
     assignCourseTeacher,
+    changeTeacherRole,
     hasTeachableSubCourses,
     removeCourseTeacher,
     teacherLabel,
@@ -125,10 +127,10 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
         return ok;
     };
 
-    const handleAssignTeacher = async (teacher: CoreStudentResult, includeSubCourses: boolean) => {
+    const handleAssignTeacher = async (teacher: CoreStudentResult, includeSubCourses: boolean, role: TeacherRole) => {
         if (!teacherTarget) return;
         const course = teacherTarget;
-        const ok = await runTeacherAction(() => assignCourseTeacher(course, teacher, includeSubCourses));
+        const ok = await runTeacherAction(() => assignCourseTeacher(course, teacher, includeSubCourses, role));
         if (ok) setTeacherTarget(null);
     };
 
@@ -483,6 +485,15 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                                                         disabled={teacherBusy}
                                                                         onRemove={() =>
                                                                             setTeacherRemoval({ course, teacher })
+                                                                        }
+                                                                        onRoleChange={(role) =>
+                                                                            runTeacherAction(() =>
+                                                                                changeTeacherRole(
+                                                                                    course,
+                                                                                    teacher,
+                                                                                    role,
+                                                                                ),
+                                                                            )
                                                                         }
                                                                     />
                                                                 ))}

@@ -9,7 +9,7 @@ import { deleteEnrollment, enrollInCourse, getPersonEnrollments } from "@/servic
 import { getStudentGroupEnrollments } from "@/services/group-student.service";
 
 import { YearOption } from "../../hooks/useCoreGroups";
-import { CoreStudent, coreWarning, ensureCoursePerson, syncCoreSubjectEnrollments } from "../../lib/enrollmentSync";
+import { CoreStudent, ensureCoursePerson } from "../../lib/enrollmentSync";
 
 // One subject the student is enrolled in: the root course and the student's
 // enrollments in it and in its sub-courses.
@@ -161,20 +161,8 @@ export const useStudentEnrollments = (year: YearOption | null, student: CoreStud
                     failed.push(`${course.name} (${course.group_id}): ${getApiErrorMessage(err, "error")}`);
                 }
             }
-            const warnings = [
-                ...failed,
-                groupEnrollment
-                    ? coreWarning(
-                          await syncCoreSubjectEnrollments(
-                              added.map((course) => ({ groupEnrollment, course })),
-                              true,
-                          ),
-                      )
-                    : added.length
-                      ? "El alumno no tiene grupo en el ciclo en el sistema central: las inscripciones no se registraron ahí"
-                      : null,
-            ].filter(Boolean);
-            if (warnings.length) setActionError(warnings.join(" · "));
+            // (the core takes them from course-graph: its subject enrollments)
+            if (failed.length) setActionError(failed.join(" · "));
             return plural(added.length, "Se inscribió en 1 curso", "Se inscribió en {n} cursos");
         });
 
@@ -188,18 +176,6 @@ export const useStudentEnrollments = (year: YearOption | null, student: CoreStud
                 (row) => row.enrollment_internal_id,
             );
             for (const enrollmentId of ids) await deleteEnrollment({ schoolId, enrollmentId });
-            // The core keeps one enrollment per subject (placed in the
-            // student's own group): keep it while another of the student's
-            // courses has the same subject.
-            const subjectStillEnrolled = courses.some(
-                (other) => other !== course && other.rootEnrollment && other.root.subject_id === course.root.subject_id,
-            );
-            if (groupEnrollment && course.rootEnrollment && !subjectStillEnrolled) {
-                const warning = coreWarning(
-                    await syncCoreSubjectEnrollments([{ groupEnrollment, course: course.root }], false),
-                );
-                if (warning) setActionError(warning);
-            }
             return `Se dio de baja de ${course.root.name}`;
         });
 

@@ -6,13 +6,27 @@ import { assignTeacher, removeTeacher } from "@/services/enrollment.service";
 import { ensureCoursePerson } from "./enrollmentSync";
 
 // A course's teacher is a person (type TEACHER) enrolled in it with role
-// TEACHER. Any course can have teachers except records.
+// TEACHER. Any course can have teachers except records; several, each as its
+// titular, adjunto or asistente.
 
 export const TEACHER_ROLE = "TEACHER";
+
+export type TeacherRole = "TITULAR" | "ADJUNTO" | "ASISTENTE";
+
+export const TEACHER_ROLE_OPTIONS: { value: TeacherRole; label: string }[] = [
+    { value: "TITULAR", label: "Titular" },
+    { value: "ADJUNTO", label: "Adjunto" },
+    { value: "ASISTENTE", label: "Asistente" },
+];
+
+export const teacherRoleLabel = (role?: string | null) =>
+    TEACHER_ROLE_OPTIONS.find((option) => option.value === role)?.label ?? "Titular";
 
 export interface TeacherRef {
     personId: string; // core person_internal_id = course-graph person_id
     name: string;
+    role: TeacherRole;
+    order: number;
 }
 
 export const teacherLabel = (teacher: TeacherRef) => `${teacher.personId} · ${teacher.name}`;
@@ -38,10 +52,16 @@ export const teachersByCourse = (enrollments: EnrollmentRow[]) => {
         .forEach((enrollment) => {
             const list = map.get(enrollment.course_id) ?? [];
             if (!list.some((teacher) => teacher.personId === enrollment.person_id))
-                list.push({ personId: enrollment.person_id, name: personName(enrollment) });
+                list.push({
+                    personId: enrollment.person_id,
+                    name: personName(enrollment),
+                    role: (enrollment.teacher_role as TeacherRole) || "TITULAR",
+                    order: enrollment.teacher_order ?? 1,
+                });
             map.set(enrollment.course_id, list);
         });
-    map.forEach((list) => list.sort((a, b) => a.name.localeCompare(b.name, "es")));
+    // the titular first, then by order and name
+    map.forEach((list) => list.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "es")));
     return map;
 };
 
@@ -50,6 +70,7 @@ export const assignCourseTeacher = async (
     course: CourseTreeNode,
     teacher: CoreStudentResult,
     includeSubCourses: boolean,
+    role: TeacherRole = "TITULAR",
 ): Promise<string> => {
     const { schoolId } = getOrgConfig();
     await ensureCoursePerson({ ...teacher, person_id: teacher.id }, TEACHER_ROLE);
@@ -58,8 +79,26 @@ export const assignCourseTeacher = async (
         courseId: course.course_id,
         personId: teacher.person_internal_id,
         includeSubCourses,
+        teacherRole: role,
     });
-    return `Se asignó a ${teacher.person_internal_id} como profesor de ${course.name}${includeSubCourses ? " y sus sub-cursos" : ""}`;
+    return `Se asignó a ${teacher.person_internal_id} como ${teacherRoleLabel(role).toLowerCase()} de ${course.name}${includeSubCourses ? " y sus sub-cursos" : ""}`;
+};
+
+// Changes the role of a teacher of the course (only in that course).
+export const changeTeacherRole = async (
+    course: CourseTreeNode,
+    teacher: TeacherRef,
+    role: TeacherRole,
+): Promise<string> => {
+    const { schoolId } = getOrgConfig();
+    await assignTeacher({
+        schoolId,
+        courseId: course.course_id,
+        personId: teacher.personId,
+        includeSubCourses: false,
+        teacherRole: role,
+    });
+    return `${teacherLabel(teacher)} es ${teacherRoleLabel(role).toLowerCase()} de ${course.name}`;
 };
 
 export const removeCourseTeacher = async (

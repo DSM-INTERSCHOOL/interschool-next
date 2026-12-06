@@ -389,6 +389,36 @@ export function GradeCapture({ capture, termLabel, readOnlyReason: lockedReason,
                         <div>{readOnlyReason}</div>
                     </div>
                 )}
+                {capture.sheet?.filter && (
+                    <div className="alert alert-info mb-3 items-start">
+                        <span className="iconify lucide--filter mt-0.5 size-5"></span>
+                        <div className="text-sm">
+                            <div>
+                                Periodo filtrado: se muestran {capture.sheet.filter.shown} de{" "}
+                                {capture.sheet.filter.total} alumnos
+                                {capture.sheet.filter.condition
+                                    ? `, los que cumplen: ${capture.sheet.filter.condition}`
+                                    : ""}
+                                .
+                            </div>
+                            {capture.sheet.filter.hidden_with_grades > 0 && (
+                                <div>
+                                    {capture.sheet.filter.hidden_with_grades} alumno(s) que ya no cumplen la condición
+                                    tienen calificaciones en este periodo (se conservan, no se muestran).
+                                </div>
+                            )}
+                            {capture.sheet.filter.errors.length > 0 && (
+                                <div>
+                                    No se pudo evaluar la condición de{" "}
+                                    {capture.sheet.filter.errors
+                                        .map((error) => `${error.person_name || error.person_id} (${error.message})`)
+                                        .join(", ")}
+                                    ; se muestran.
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
                 {notice && !readOnlyReason && (
                     <div className="alert alert-warning mb-3">
                         <span className="iconify lucide--alert-triangle size-5"></span>

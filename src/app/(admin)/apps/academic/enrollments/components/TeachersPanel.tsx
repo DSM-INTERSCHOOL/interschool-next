@@ -25,7 +25,7 @@ interface AssignTarget {
 // Teachers of the group's courses: assign or remove them per course, any type
 // except records.
 export function TeachersPanel({ academicYearId, groupKey }: TeachersPanelProps) {
-    const { rows, teachersByCourse, loading, error, busy, actionError, message, assign, remove } =
+    const { rows, teachersByCourse, loading, error, busy, actionError, message, assign, remove, changeRole } =
         useTeacherAssignments(academicYearId, groupKey);
     const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
     const [removeTarget, setRemoveTarget] = useState<{ row: TeacherCourseRow; teacher: TeacherRef } | null>(null);
@@ -106,6 +106,9 @@ export function TeachersPanel({ academicYearId, groupKey }: TeachersPanelProps) 
                                                                 teacher={teacher}
                                                                 disabled={busy}
                                                                 onRemove={() => setRemoveTarget({ row, teacher })}
+                                                                onRoleChange={(role) =>
+                                                                    changeRole(course, teacher, role)
+                                                                }
                                                             />
                                                         ))}
                                                     </div>
@@ -139,9 +142,9 @@ export function TeachersPanel({ academicYearId, groupKey }: TeachersPanelProps) 
                 assignedIds={assignTarget?.teachers.map((teacher) => teacher.personId) ?? []}
                 busy={busy}
                 onClose={() => setAssignTarget(null)}
-                onAssign={async (teacher, includeSubCourses) => {
+                onAssign={async (teacher, includeSubCourses, role) => {
                     if (!assignTarget) return;
-                    const ok = await assign(assignTarget.row.course, teacher, includeSubCourses);
+                    const ok = await assign(assignTarget.row.course, teacher, includeSubCourses, role);
                     if (ok) setAssignTarget(null);
                 }}
             />

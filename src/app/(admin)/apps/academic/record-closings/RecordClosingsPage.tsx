@@ -244,7 +244,8 @@ export default function RecordClosingsPage() {
     const { allGroups } = useCoreGroups();
     const [yearValue, setYearValue] = useState("");
     const [groupValue, setGroupValue] = useState("");
-    const [scope, setScope] = useState<RecordScope>("ROOTS");
+    // the record keeps the whole trees (course-graph syncs them FULL)
+    const [scope, setScope] = useState<RecordScope>("FULL");
     const [force, setForce] = useState(false);
     const [report, setReport] = useState<ClosingReport | null>(null);
     const [closings, setClosings] = useState<Closing[]>([]);
@@ -355,8 +356,8 @@ export default function RecordClosingsPage() {
                                 label="Detalle"
                                 value={scope}
                                 options={SCOPES}
-                                onChange={(value) => setScope((value || "ROOTS") as RecordScope)}
-                                placeholder="Materias (sin submaterias)"
+                                onChange={(value) => setScope((value || "FULL") as RecordScope)}
+                                placeholder="Completo (submaterias, aspectos y registros)"
                             />
                             <button
                                 type="button"

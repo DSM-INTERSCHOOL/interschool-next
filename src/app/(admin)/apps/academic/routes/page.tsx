@@ -68,6 +68,7 @@ const GROUPS: RouteGroup[] = [
             { label: "Nueva fórmula", path: `${BASE}/formulas/create` },
             { label: "Configuración de calificaciones", path: `${BASE}/grade-configs` },
             { label: "Cierre de ciclo (historial académico)", path: `${BASE}/record-closings` },
+            { label: "Actas de calificaciones (reportes)", path: `${BASE}/reports/actas` },
             { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
             { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
         ],

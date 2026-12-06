@@ -126,6 +126,20 @@ export interface GradeSheet {
     grades: SheetGrade[];
     // courses taken by blocks: the block each student takes for them
     blocks?: SheetBlock[];
+    // a filtered term: only the students that meet its condition are in it
+    filter?: SheetFilter | null;
+}
+
+export interface SheetFilter {
+    condition?: string | null; // as people read it
+    formula?: string | null;
+    total: number;
+    shown: number;
+    hidden: number;
+    // hidden students with grades in the term (kept, not shown)
+    hidden_with_grades: number;
+    // students whose condition couldn't be evaluated (shown)
+    errors: { person_id: string; person_name?: string | null; message: string }[];
 }
 
 export interface SheetBlock {

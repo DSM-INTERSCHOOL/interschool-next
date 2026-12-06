@@ -9,7 +9,7 @@ import { deleteEnrollment, enrollInCourse, getGroupEnrollments } from "@/service
 import { getGroupStudents } from "@/services/group-student.service";
 
 import { YearOption } from "../../hooks/useCoreGroups";
-import { coreWarning, ensureCoursePerson, studentFullName, syncCoreSubjectEnrollments } from "../../lib/enrollmentSync";
+import { ensureCoursePerson, studentFullName } from "../../lib/enrollmentSync";
 
 export interface StudentRow {
     personId: string; // core person_internal_id = course-graph person_id
@@ -169,7 +169,6 @@ export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, gr
             const targets = rows.filter((row) => personIds.includes(row.personId));
             for (const row of targets) if (row.student) await ensureCoursePerson(row.student);
             let count = 0;
-            let failed = 0;
             for (const courseId of courseIds) {
                 const course = courses.find((c) => c.course_id === courseId);
                 const pending = targets.filter((row) => !row.enrolled.has(courseId));
@@ -181,12 +180,8 @@ export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, gr
                     personIds: pending.map((row) => row.personId),
                 });
                 count += pending.length;
-                failed += await syncCoreSubjectEnrollments(
-                    pending.filter((row) => row.student).map((row) => ({ groupEnrollment: row.student!, course })),
-                    true,
-                );
             }
-            setActionError(coreWarning(failed));
+            // (the core takes them from course-graph: its subject enrollments)
             return count === 0
                 ? "No había inscripciones pendientes"
                 : count === 1
@@ -198,9 +193,7 @@ export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, gr
         run("Dando de baja...", async () => {
             const { schoolId } = getOrgConfig();
             let count = 0;
-            const removed: { groupEnrollment: GroupStudent; course: CourseTreeNode }[] = [];
             for (const personId of personIds) {
-                const row = rows.find((r) => r.personId === personId);
                 for (const courseId of courseIds) {
                     const found = enrollmentsByRoot.get(`${personId}|${courseId}`) ?? [];
                     if (found.length === 0) continue;
@@ -211,11 +204,8 @@ export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, gr
                     const ids = (root ? [root] : found).map((enrollment) => enrollment.enrollment_internal_id);
                     for (const enrollmentId of ids) await deleteEnrollment({ schoolId, enrollmentId });
                     count++;
-                    const course = courses.find((c) => c.course_id === courseId);
-                    if (row?.student && course) removed.push({ groupEnrollment: row.student, course });
                 }
             }
-            setActionError(coreWarning(await syncCoreSubjectEnrollments(removed, false)));
             return count === 0
                 ? "No había inscripciones que dar de baja"
                 : count === 1

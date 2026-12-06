@@ -122,12 +122,18 @@ export function TermExtensions({ termKey, closingTime }: Props) {
                 : prev,
         );
     const draftClosing = draft ? fromDateTimeInput(draft.closingTime) : "";
-    const canSave =
-        !!draft &&
-        !!draft.personId &&
-        !!draft.closingTime &&
-        draftClosing > closingTime &&
-        draft.reason.trim().length >= 3;
+    // what's still missing to save it (said under the form)
+    const missing = draft
+        ? [
+              !draft.personId && "elige un profesor",
+              !draft.closingTime
+                  ? "indica hasta cuándo"
+                  : draftClosing <= closingTime &&
+                    `la fecha debe ser posterior al cierre del periodo (${formatDateTime(closingTime)})`,
+              draft.reason.trim().length < 3 && "escribe el motivo",
+          ].filter((item): item is string => !!item)
+        : [];
+    const canSave = !!draft && missing.length === 0;
 
     return (
         <FormSection title="Extensiones de captura">
@@ -228,6 +234,11 @@ export function TermExtensions({ termKey, closingTime }: Props) {
                                 options={teacherOptions}
                                 onChange={(value) => setDraft({ ...draft, personId: value, courseIds: [] })}
                                 placeholder="Selecciona un profesor"
+                                hint={
+                                    teacherOptions.length === 0
+                                        ? "No hay profesores asignados a materias de este ciclo y nivel."
+                                        : undefined
+                                }
                             />
                             <TextField
                                 label="Captura hasta"
@@ -265,6 +276,9 @@ export function TermExtensions({ termKey, closingTime }: Props) {
                             value={draft.reason}
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
+                        {missing.length > 0 && (
+                            <p className="text-base-content/60 mt-2 text-sm">Para guardar: {missing.join("; ")}.</p>
+                        )}
                         <ErrorAlert message={saveError} />
                         <div className="modal-action">
                             <button type="button" className="btn btn-ghost" onClick={() => setDraft(null)}>

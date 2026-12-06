@@ -7,9 +7,10 @@ import { CoreStudentResult } from "@/interfaces/IEnrollment";
 import { searchCoreTeachers } from "@/services/group-student.service";
 
 import { studentFullName } from "../lib/enrollmentSync";
+import { TEACHER_ROLE_OPTIONS, TeacherRole } from "../lib/teachers";
 import { useStudentSearch } from "../student-enrollments/hooks/useStudentSearch";
 import { subjectTypeLabel } from "../subjects/constants";
-import { CheckboxField, ErrorAlert } from "./FormFields";
+import { CheckboxField, ErrorAlert, SelectField } from "./FormFields";
 
 interface AssignTeacherModalProps {
     course: CourseTreeNode | null; // null = closed
@@ -17,7 +18,7 @@ interface AssignTeacherModalProps {
     assignedIds: string[]; // person_internal_id of the course's teachers
     busy: boolean;
     onClose: () => void;
-    onAssign: (teacher: CoreStudentResult, includeSubCourses: boolean) => void;
+    onAssign: (teacher: CoreStudentResult, includeSubCourses: boolean, role: TeacherRole) => void;
 }
 
 // Searches a teacher in the core and assigns it to a course.
@@ -35,12 +36,15 @@ export function AssignTeacherModal({
     );
     const [chosen, setChosen] = useState<CoreStudentResult | null>(null);
     const [includeSubCourses, setIncludeSubCourses] = useState(true);
+    const [role, setRole] = useState<TeacherRole>("TITULAR");
 
     useEffect(() => {
         if (!course) return;
         setQuery("");
         setChosen(null);
         setIncludeSubCourses(true);
+        // the first one is the titular; the next ones, adjuntos
+        setRole(assignedIds.length ? "ADJUNTO" : "TITULAR");
     }, [course, setQuery]);
 
     if (!course) return null;
@@ -124,6 +128,15 @@ export function AssignTeacherModal({
                     )}
                 </div>
 
+                <div className="mt-3">
+                    <SelectField
+                        label="Rol"
+                        value={role}
+                        options={TEACHER_ROLE_OPTIONS}
+                        onChange={(value) => setRole(value as TeacherRole)}
+                        hint="Un curso puede tener varios profesores: el titular encabeza las actas."
+                    />
+                </div>
                 {hasSubCourses && (
                     <div className="mt-3">
                         <CheckboxField
@@ -143,7 +156,7 @@ export function AssignTeacherModal({
                     <button
                         className="btn btn-primary"
                         disabled={busy || !chosen}
-                        onClick={() => chosen && onAssign(chosen, hasSubCourses && includeSubCourses)}>
+                        onClick={() => chosen && onAssign(chosen, hasSubCourses && includeSubCourses, role)}>
                         {busy ? <span className="loading loading-spinner loading-sm"></span> : "Asignar"}
                     </button>
                 </div>

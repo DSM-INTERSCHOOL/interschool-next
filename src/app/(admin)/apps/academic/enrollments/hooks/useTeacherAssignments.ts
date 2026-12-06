@@ -9,7 +9,9 @@ import { getGroupEnrollments } from "@/services/enrollment.service";
 
 import {
     TeacherRef,
+    TeacherRole,
     assignCourseTeacher,
+    changeTeacherRole,
     teachersByCourse as groupTeachers,
     hasTeachableSubCourses,
     isRecordCourse,
@@ -98,11 +100,18 @@ export const useTeacherAssignments = (academicYearId: string, groupKey: string) 
         return ok;
     };
 
-    const assign = (course: CourseTreeNode, teacher: CoreStudentResult, includeSubCourses: boolean) =>
-        run(() => assignCourseTeacher(course, teacher, includeSubCourses));
+    const assign = (
+        course: CourseTreeNode,
+        teacher: CoreStudentResult,
+        includeSubCourses: boolean,
+        role: TeacherRole,
+    ) => run(() => assignCourseTeacher(course, teacher, includeSubCourses, role));
+
+    const changeRole = (course: CourseTreeNode, teacher: TeacherRef, role: TeacherRole) =>
+        run(() => changeTeacherRole(course, teacher, role));
 
     const remove = (course: CourseTreeNode, teacher: TeacherRef, includeSubCourses: boolean) =>
         run(() => removeCourseTeacher(course, teacher, includeSubCourses));
 
-    return { rows, teachersByCourse, loading, error, busy, actionError, message, assign, remove };
+    return { rows, teachersByCourse, loading, error, busy, actionError, message, assign, remove, changeRole };
 };

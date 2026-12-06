@@ -71,18 +71,26 @@ export const completeCourseEnrollments = async ({
     return response.data.enrolled;
 };
 
-// Assigns a teacher to a course of the group: an enrollment with role TEACHER.
-// With `includeSubCourses` it also covers the sub-courses, except records
-// (course-graph rejects a record). Assigning again changes nothing.
+// Assigns a teacher to a course of the group: an enrollment with role TEACHER,
+// as its TITULAR, ADJUNTO or ASISTENTE. With `includeSubCourses` it also
+// covers the sub-courses, except records (course-graph rejects a record).
+// Assigning again changes only the role (and its order).
 export const assignTeacher = async ({
     schoolId,
     courseId,
     personId,
     includeSubCourses,
-}: ServiceArgs & { courseId: string; personId: string; includeSubCourses: boolean }): Promise<void> => {
+    teacherRole = "TITULAR",
+}: ServiceArgs & {
+    courseId: string;
+    personId: string;
+    includeSubCourses: boolean;
+    teacherRole?: string;
+}): Promise<void> => {
     await courseApi.post(`/${schoolId}/courses/${encodeURIComponent(courseId)}/teachers`, {
         person_id: personId,
         include_sub_courses: includeSubCourses,
+        teacher_role: teacherRole,
     });
 };
 

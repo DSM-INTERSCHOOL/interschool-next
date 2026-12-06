@@ -116,3 +116,39 @@ export const recalculateFormulaTerm = async ({
     );
     return response.data;
 };
+
+// A filtered term's condition (the formulas' language, its last line true or false).
+export const validateTermFilter = async ({
+    schoolId,
+    expression,
+}: ServiceArgs & { expression: string }): Promise<FormulaValidation> => {
+    const response = await courseApi.post<FormulaValidation>(`/${schoolId}/term-filters/validate`, { expression });
+    return response.data;
+};
+
+export interface TermFilterPreview {
+    course_id: string;
+    name?: string | null;
+    passing: number;
+    total: number;
+    students: {
+        person_id: string;
+        person_name?: string | null;
+        passes: boolean | null;
+        error: FormulaValidation["error"];
+        reads: { ref: string; value: unknown }[];
+    }[];
+}
+
+// The condition for each student of a course: who the filtered term would show (nothing is saved).
+export const previewTermFilter = async ({
+    schoolId,
+    expression,
+    courseId,
+}: ServiceArgs & { expression: string; courseId: string }): Promise<TermFilterPreview> => {
+    const response = await courseApi.post<TermFilterPreview>(`/${schoolId}/term-filters/preview`, {
+        expression,
+        course_id: courseId,
+    });
+    return response.data;
+};
