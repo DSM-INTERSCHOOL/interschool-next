@@ -270,6 +270,7 @@ export interface AcademicGroupCreate {
   school_shift?: string | null;
   academic_stage_id: number;
   program_year_id?: number | null;
+  campus_ids?: number[]; // its campuses (planteles); none: every campus
 }
 
 // The key can't be changed: other services refer to groups by key.

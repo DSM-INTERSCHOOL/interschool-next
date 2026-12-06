@@ -12,9 +12,11 @@ type FormValues = Record<string, string>;
 const emptyValues = (fields: CoreCatalogField[]): FormValues =>
     Object.fromEntries(fields.map((field) => [field.name, field.defaultValue ?? ""]));
 
-// The value core expects: ids and numbers as numbers, blanks as null.
+// The value core expects: ids and numbers as numbers, blanks as null; the
+// campuses (kept as "1,2"), a list of ids.
 const toPayloadValue = (field: CoreCatalogField, value: string) => {
     const text = value.trim();
+    if (field.kind === "campuses") return text ? text.split(",").map(Number) : [];
     if (!text) return null;
     if (field.kind === "number" || (field.kind === "select" && field.source !== "status")) return Number(text);
     return text;
@@ -42,6 +44,7 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
                     Object.fromEntries(
                         config.fields.map((field) => {
                             const value = row[field.name];
+                            if (Array.isArray(value)) return [field.name, value.join(",")];
                             return [field.name, value === null || value === undefined ? "" : String(value)];
                         }),
                     ),
@@ -98,9 +101,48 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
 
     const isLocked = (field: CoreCatalogField) => editing && !!field.createOnly;
 
+    // The campuses a record can be in: those of the records it hangs from
+    // (all of them); none chosen yet, every campus of the school.
+    const campusOptions = (field: CoreCatalogField): CoreOption[] => {
+        let offered = options.campuses;
+        for (const name of field.campusesOf ?? []) {
+            const parentField = config.fields.find((other) => other.name === name);
+            const chosen = shownValues[name];
+            if (!parentField?.source || !chosen) continue;
+            const theirs = options[parentField.source].find((option) => option.value === chosen)?.campusIds;
+            if (theirs) offered = offered.filter((campus) => theirs.includes(Number(campus.value)));
+        }
+        return offered;
+    };
+
+    // A parent changed: its campuses only (and, if it has one, that one).
+    useEffect(() => {
+        setValues((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            config.fields
+                .filter((field) => field.kind === "campuses" && field.campusesOf?.length)
+                .forEach((field) => {
+                    const allowed = campusOptions(field).map((campus) => campus.value);
+                    const current = (prev[field.name] ?? "").split(",").filter(Boolean);
+                    let kept = current.filter((id) => allowed.includes(id));
+                    if (kept.length === 0 && allowed.length === 1) kept = allowed;
+                    if (kept.join(",") !== current.join(",")) {
+                        next[field.name] = kept.join(",");
+                        changed = true;
+                    }
+                });
+            return changed ? next : prev;
+        });
+    }, [shownValues, options]);
+
+    // With a single campus the campuses aren't asked: core ties the record
+    // to that one (on create) or leaves them as they are.
+    const isHidden = (field: CoreCatalogField) => field.kind === "campuses" && options.campuses.length <= 1;
+
     const validate = (): string | null => {
         for (const field of config.fields) {
-            if (isLocked(field) || field.virtual) continue;
+            if (isLocked(field) || field.virtual || isHidden(field)) continue;
             const value = (values[field.name] ?? "").trim();
             if (field.required && !value) return `${field.label} es requerido`;
             if (field.kind === "number" && value && !/^-?\d+$/.test(value))
@@ -120,7 +162,7 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
             setSaveError(null);
             const body = Object.fromEntries(
                 config.fields
-                    .filter((field) => !field.virtual && !isLocked(field))
+                    .filter((field) => !field.virtual && !isLocked(field) && !isHidden(field))
                     .map((field) => [field.name, toPayloadValue(field, values[field.name] ?? "")]),
             );
             if (itemId) await updateCoreCatalogRow(config.key, itemId, body);
@@ -138,6 +180,8 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
         setField,
         fieldOptions,
         isLocked,
+        isHidden,
+        campusOptions,
         editing,
         loading,
         saveLoading,

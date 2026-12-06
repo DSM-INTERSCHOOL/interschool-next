@@ -11,6 +11,8 @@ import { CoreCatalogConfig, OptionSource, STATUS_OPTIONS } from "../config";
 // modality.
 export interface CoreOption extends SelectOption {
     parent?: string;
+    // its campuses (planteles), for the campuses of the records under it
+    campusIds?: number[];
 }
 
 export type CoreOptions = Record<OptionSource, CoreOption[]>;
@@ -28,6 +30,7 @@ const toOptions = (rows: CoreCatalogRow[], key: string, parent?: string): CoreOp
         value: String(row.id),
         label: label(row[key], row.description),
         parent: parent && row[parent] != null ? String(row[parent]) : undefined,
+        campusIds: Array.isArray(row.campus_ids) ? (row.campus_ids as number[]) : undefined,
     }));
 
 const EMPTY: CoreOptions = { stages: [], programs: [], modalities: [], campuses: [], status: STATUS_OPTIONS };

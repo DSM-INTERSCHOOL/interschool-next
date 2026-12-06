@@ -10,11 +10,13 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getStageBlockLinks, setBlockLinks } from "@/services/block.service";
 
+import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { blockLinksPath, groupCoursesPath } from "../groups/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import {
     EMPTY_NARROWING,
     GroupNarrowing,
@@ -48,7 +50,8 @@ const byFilters = (a: StageBlockRow, b: StageBlockRow) =>
 // the subject. Blocks are picked per row or for the selected rows at once.
 export default function BlockEnrollmentsPage() {
     const { years, error: yearsError } = useAcademicYearOptions();
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
     const [yearValue, setYearValue] = useState("");
     const [stageKey, setStageKey] = useState("");
@@ -75,7 +78,12 @@ export default function BlockEnrollmentsPage() {
         if (!yearValue && years.length > 0) setYearValue(years[0].value);
     }, [yearValue, years]);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(coreGroups, stageKey, narrowing);
+    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+        coreGroups,
+        stageKey,
+        narrowing,
+        campus.filter,
+    );
 
     const load = useCallback(async () => {
         if (!yearValue || !stageKey) {
@@ -310,6 +318,7 @@ export default function BlockEnrollmentsPage() {
                                 placeholder="Selecciona un ciclo"
                                 disabled={saving}
                             />
+                            <CampusField campus={campus} onChange={() => changeStage("")} />
                             <SelectField
                                 label="Nivel"
                                 value={stageKey}

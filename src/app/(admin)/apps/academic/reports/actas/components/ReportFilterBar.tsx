@@ -7,16 +7,21 @@ import { StageTeacher } from "@/interfaces/ITerm";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getStageTeachers } from "@/services/term.service";
 
+import { CampusField } from "../../../components/CampusField";
 import { SelectField } from "../../../components/FormFields";
 import { useAcademicOptions } from "../../../hooks/useAcademicOptions";
+import { useCampusSelection } from "../../../hooks/useCampuses";
 import { useAcademicYearOptions, useCoreGroups, useGroupNarrowing } from "../../../hooks/useCoreGroups";
 import { TEACHER_ROLE_OPTIONS } from "../../../lib/teachers";
 
-// The filters every academic report and query shares: year, stage, program,
-// modality, grade, group and teacher (with their role). Values are the keys
-// the record stores ("2026", "LIC", "MKT", "MKT101").
+// The filters every academic report and query shares: year, campus, stage,
+// program, modality, grade, group and teacher (with their role). Values are
+// the keys the record stores ("2026", "LIC", "MKT", "MKT101").
 export interface ReportFilterState {
     yearKey: string;
+    // the campus (plantel) id: "" while none is chosen (with several),
+    // undefined when the campuses couldn't be read (not narrowed)
+    campusId?: string;
     stageKey: string;
     programId: string; // core ids (narrowing), turned into keys
     modalityId: string;
@@ -40,6 +45,7 @@ export const EMPTY_REPORT_FILTERS: ReportFilterState = {
 // Changing a filter clears the ones below it.
 const DEPENDENTS: Record<keyof ReportFilterState, (keyof ReportFilterState)[]> = {
     yearKey: ["teacherId"],
+    campusId: ["stageKey", "programId", "modalityId", "programYearKey", "groupKey", "teacherId"],
     stageKey: ["programId", "modalityId", "programYearKey", "groupKey", "teacherId"],
     programId: ["modalityId", "programYearKey", "groupKey"],
     modalityId: ["programYearKey", "groupKey"],
@@ -54,6 +60,7 @@ export const useReportFilterKeys = () => {
     // the dataset's filters, from the state
     const toFilters = (state: ReportFilterState): AcademicReportFilters => ({
         academic_year_id: state.yearKey,
+        campus_id: state.campusId || undefined,
         academic_stage_id: state.stageKey || undefined,
         academic_program_id: state.programId ? core.programKeys.get(Number(state.programId)) : undefined,
         academic_modality_id: state.modalityId ? core.modalityKeys.get(Number(state.modalityId)) : undefined,
@@ -73,9 +80,23 @@ interface Props {
 
 export function ReportFilterBar({ value, onChange, core }: Props) {
     const { years } = useAcademicYearOptions();
-    const { stages } = useAcademicOptions();
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(core, value.stageKey, value);
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
+    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+        core,
+        value.stageKey,
+        value,
+        campus.filter,
+    );
     const [teachers, setTeachers] = useState<StageTeacher[]>([]);
+
+    // the campus: the one chosen (or the single one)
+    useEffect(() => {
+        if (value.campusId === campus.filter) return;
+        const updated = { ...value, campusId: campus.filter };
+        for (const dependent of DEPENDENTS.campusId) updated[dependent] = "";
+        onChange(updated);
+    }, [campus.filter, value, onChange]);
 
     // the default year: the latest
     useEffect(() => {
@@ -117,6 +138,7 @@ export function ReportFilterBar({ value, onChange, core }: Props) {
                 onChange={(next) => set("yearKey", next)}
                 placeholder="Selecciona"
             />
+            <CampusField campus={campus} />
             <SelectField
                 label="Nivel"
                 value={value.stageKey}

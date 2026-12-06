@@ -7,6 +7,7 @@ import { GroupStudent } from "@/interfaces/IEnrollment";
 import { getGroupStudents } from "@/services/group-student.service";
 
 import { SelectField, TextField } from "../../components/FormFields";
+import { inCampus } from "../../hooks/useCampuses";
 import { groupLabel } from "../../hooks/useCoreGroups";
 import { PlacementCatalog } from "../hooks/usePlacementCatalog";
 import { PlacementInput } from "../hooks/useStudentGroupEnrollments";
@@ -58,6 +59,7 @@ interface FormState {
 
 // The fields below a changed one are cleared, as each narrows the next.
 const CLEARS: Partial<Record<keyof FormState, (keyof FormState)[]>> = {
+    campusId: ["stageId", "programId", "modalityId", "programYearId", "groupId"],
     stageId: ["programId", "modalityId", "programYearId", "groupId"],
     programId: ["modalityId", "programYearId", "groupId"],
     modalityId: ["programYearId", "groupId"],
@@ -98,28 +100,36 @@ export function GroupEnrollmentForm({
     const modalityId = toId(form.modalityId);
     const programYearId = toId(form.programYearId);
 
-    const stageOptions = stages.map((stage) => ({ value: String(stage.id), label: stage.description }));
+    // The campus first: the stages, programs, modalities, grades and groups
+    // in it (none chosen yet, with several: nothing offered).
+    const campus = campuses.length === 0 ? undefined : form.campusId;
+    const stageOptions = stages
+        .filter((stage) => inCampus(stage.campus_ids, campus))
+        .map((stage) => ({ value: String(stage.id), label: stage.description }));
     const programOptions = useMemo(
         () =>
             programs
-                .filter((program) => program.academic_stage_id === stageId)
+                .filter((program) => program.academic_stage_id === stageId && inCampus(program.campus_ids, campus))
                 .map((program) => ({
                     value: String(program.id),
                     label: program.description || program.academic_program_key,
                 })),
-        [programs, stageId],
+        [programs, stageId, campus],
     );
     const modalityOptions = useMemo(
         () =>
             programId == null
                 ? []
                 : modalities
-                      .filter((modality) => modality.academic_program_id === programId)
+                      .filter(
+                          (modality) =>
+                              modality.academic_program_id === programId && inCampus(modality.campus_ids, campus),
+                      )
                       .map((modality) => ({
                           value: String(modality.id),
                           label: modality.description || modality.academic_modality_key,
                       })),
-        [modalities, programId],
+        [modalities, programId, campus],
     );
     const programYearOptions = useMemo(
         () =>
@@ -127,6 +137,7 @@ export function GroupEnrollmentForm({
                 .filter(
                     (year) =>
                         year.academic_stage_id === stageId &&
+                        inCampus(year.campus_ids, campus) &&
                         (programId == null || year.academic_program_id === programId) &&
                         (modalityId == null || year.academic_modality_id === modalityId),
                 )
@@ -135,9 +146,12 @@ export function GroupEnrollmentForm({
                     value: String(year.id),
                     label: year.description || year.program_year_key,
                 })),
-        [programYears, stageId, programId, modalityId],
+        [programYears, stageId, programId, modalityId, campus],
     );
-    const stageGroups = useMemo(() => allGroups.filter((group) => stageOf(group) === stageId), [allGroups, stageId]);
+    const stageGroups = useMemo(
+        () => allGroups.filter((group) => stageOf(group) === stageId && inCampus(group.campus_ids, campus)),
+        [allGroups, stageId, campus],
+    );
 
     // Students each group of the stage has in the year.
     const [studentCounts, setStudentCounts] = useState<Map<number, number>>(new Map());
@@ -197,8 +211,6 @@ export function GroupEnrollmentForm({
                 // A stage with a single program: select it.
                 const stagePrograms = programs.filter((program) => program.academic_stage_id === toId(value));
                 if (stagePrograms.length === 1) next.programId = String(stagePrograms[0].id);
-                const stage = stages.find((option) => option.id === toId(value));
-                if (stage?.campus_id) next.campusId = String(stage.campus_id);
             }
             if (field === "groupId" && value) {
                 // The group sets its grade, program, modality and shift.
@@ -218,6 +230,7 @@ export function GroupEnrollmentForm({
     // replaces it.
     const replaces = !current && existing.find((row) => row.academic_stage_id === stageId);
     const partial = stageId != null && (programYearId == null || !form.groupId);
+    // (with a single campus it's that one)
     const needsCampus = campuses.length !== 1 || !form.campusId;
     const canSave = stageId != null && !!form.campusId && !saving;
 
@@ -240,12 +253,22 @@ export function GroupEnrollmentForm({
             <div className="card-body">
                 <h2 className="text-lg font-semibold">{current ? "Editar inscripción" : "Nueva inscripción"}</h2>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    {needsCampus && (
+                        <SelectField
+                            label="Plantel *"
+                            value={form.campusId}
+                            options={campuses.map((option) => ({ value: String(option.id), label: option.name }))}
+                            onChange={(value) => set("campusId", value)}
+                            placeholder="Selecciona el plantel"
+                            disabled={saving || !!current}
+                        />
+                    )}
                     <SelectField
                         label="Nivel *"
                         value={form.stageId}
                         options={stageOptions}
                         onChange={(value) => set("stageId", value)}
-                        placeholder="Selecciona un nivel"
+                        placeholder={campus === "" ? "Elige primero el plantel" : "Selecciona un nivel"}
                         disabled={saving || !!current}
                         hint={current ? "Para cambiar de nivel, da de baja y crea otra inscripción." : undefined}
                     />
@@ -298,16 +321,6 @@ export function GroupEnrollmentForm({
                         onChange={(value) => set("enrollmentDate", value)}
                         disabled={saving}
                     />
-                    {needsCampus && (
-                        <SelectField
-                            label="Plantel *"
-                            value={form.campusId}
-                            options={campuses.map((campus) => ({ value: String(campus.id), label: campus.name }))}
-                            onChange={(value) => set("campusId", value)}
-                            placeholder="Selecciona el plantel"
-                            disabled={saving || !!current}
-                        />
-                    )}
                 </div>
 
                 {partial && (

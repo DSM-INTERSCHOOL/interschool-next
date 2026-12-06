@@ -23,6 +23,7 @@ export interface IAcademicGroup {
   modified: string; // ISO datetime string
   academic_stage: IAcademicStage;
   program_year: IProgramYearSimple;
+  campus_ids?: number[]; // its campuses (planteles); none: every campus
 }
 
 export interface IAcademicGroupResponse {

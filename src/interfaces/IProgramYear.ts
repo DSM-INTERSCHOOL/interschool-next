@@ -41,6 +41,7 @@ export interface IProgramYear {
   academic_stage: IAcademicStage;
   academic_program: IAcademicProgram;
   academic_modality: null;
+  campus_ids?: number[]; // its campuses (planteles); none: every campus
 }
 
 export interface IProgramYearResponse {

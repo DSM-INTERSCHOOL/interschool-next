@@ -8,15 +8,18 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 import { getApiErrorMessage } from "@/lib/apiError";
 
+import { CampusField } from "../components/CampusField";
 import { Pagination } from "../components/Pagination";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { CATALOG_SUBJECT_TYPE_OPTIONS, subjectTypeLabel } from "./constants";
 import { useSubjects } from "./hooks";
 
 const BASE_PATH = "/apps/academic/subjects";
 
 export default function SubjectsListPage() {
-    const { stages, academies, categories, departments, faculties, stageLabel } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages, academies, categories, departments, faculties, stageLabel } = useAcademicOptions(campus.filter);
     const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         subjects,
@@ -96,6 +99,7 @@ export default function SubjectsListPage() {
                                         </button>
                                     )}
                                 </label>
+                                <CampusField campus={campus} bare onChange={() => setAcademicStageId("")} />
                                 <select
                                     className="select select-sm w-full sm:w-48"
                                     value={academicStageId}

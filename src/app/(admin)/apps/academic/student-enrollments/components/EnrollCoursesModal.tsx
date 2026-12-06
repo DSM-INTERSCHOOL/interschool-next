@@ -8,10 +8,12 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getGroupCourseTree } from "@/services/course.service";
 
+import { CampusField } from "../../components/CampusField";
 import { ErrorAlert, SelectField } from "../../components/FormFields";
 import { GroupNarrowingFields } from "../../components/GroupNarrowingFields";
 import { ChecklistItem, SearchField, SubjectChecklist, normalizeText } from "../../groups/components/SubjectChecklist";
 import { useAcademicOptions } from "../../hooks/useAcademicOptions";
+import { useCampusSelection } from "../../hooks/useCampuses";
 import {
     EMPTY_NARROWING,
     GroupNarrowing,
@@ -52,13 +54,19 @@ export function EnrollCoursesModal({
     onClose,
     onEnroll,
 }: EnrollCoursesModalProps) {
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
     const defaultGroupKey = placement?.academic_group_key ?? "";
     const [stageKey, setStageKey] = useState(placement?.academic_stage_key ?? "");
     const [narrowing, setNarrowing] = useState<GroupNarrowing>(() => placementNarrowing(placement));
     const [groupKey, setGroupKey] = useState(defaultGroupKey);
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(coreGroups, stageKey, narrowing);
+    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+        coreGroups,
+        stageKey,
+        narrowing,
+        campus.filter,
+    );
     const [courses, setCourses] = useState<CourseTreeNode[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -175,6 +183,7 @@ export function EnrollCoursesModal({
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <CampusField campus={campus} onChange={() => changeStage("")} />
                     <SelectField
                         label="Nivel"
                         value={stageKey}

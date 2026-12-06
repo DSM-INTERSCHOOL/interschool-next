@@ -10,7 +10,8 @@ import { createAcademicGroup, updateAcademicGroup } from "@/services/academic-gr
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { getProgramYears } from "@/services/program-year.service";
 
-import { ErrorAlert, SelectField, TextField } from "../../components/FormFields";
+import { ErrorAlert, FieldShell, SelectField, TextField } from "../../components/FormFields";
+import { useCampuses } from "../../hooks/useCampuses";
 
 const SHIFT_OPTIONS = [
     { value: SchoolShift.MATUTINO, label: "Matutino" },
@@ -38,6 +39,9 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
     const [stageId, setStageId] = useState("");
     const [programYearId, setProgramYearId] = useState("");
     const [shift, setShift] = useState("");
+    // its campuses (planteles): at least one (asked only with several)
+    const { options: campusOptions } = useCampuses();
+    const [campusIds, setCampusIds] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +62,7 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         setStageId(group?.academic_stage_id != null ? String(group.academic_stage_id) : "");
         setProgramYearId(group?.program_year_id != null ? String(group.program_year_id) : "");
         setShift(group?.school_shift ?? "");
+        setCampusIds((group?.campus_ids ?? []).map(String));
         setError(null);
     }, [isOpen, group]);
 
@@ -84,6 +89,28 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         [programYears, stageId, programNames, modalityNames],
     );
 
+    // Only the campuses of its stage and grade (a group is where they are);
+    // their campuses not read: every campus.
+    const offeredCampuses = useMemo(() => {
+        const stage = stages.find((item) => String(item.id) === stageId);
+        const year = programYears.find((item) => String(item.id) === programYearId);
+        return campusOptions.filter((campus) =>
+            [stage?.campus_ids, year?.campus_ids].every((ids) => !ids || ids.includes(Number(campus.value))),
+        );
+    }, [campusOptions, stages, programYears, stageId, programYearId]);
+
+    // The stage or grade changed: the chosen campuses outside them go (and if
+    // only one is left to choose, it's that one).
+    useEffect(() => {
+        if (campusOptions.length <= 1) return;
+        setCampusIds((prev) => {
+            const offered = offeredCampuses.map((campus) => campus.value);
+            let kept = prev.filter((id) => offered.includes(id));
+            if (kept.length === 0 && offered.length === 1) kept = offered;
+            return kept.join(",") === prev.join(",") ? prev : kept;
+        });
+    }, [campusOptions.length, offeredCampuses]);
+
     const changeStage = (value: string) => {
         setStageId(value);
         setProgramYearId("");
@@ -93,11 +120,14 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         const trimmedKey = key.trim().toUpperCase();
         if (!isEdit && !trimmedKey) return setError("La clave es obligatoria");
         if (!stageId) return setError("El nivel es obligatorio");
+        if (campusOptions.length > 1 && campusIds.length === 0) return setError("Elige al menos un plantel");
         const payload = {
             label: label.trim() || null,
             school_shift: shift || null,
             academic_stage_id: Number(stageId),
             program_year_id: programYearId ? Number(programYearId) : null,
+            // (with a single campus, core ties it to that one)
+            ...(campusOptions.length > 1 ? { campus_ids: campusIds.map(Number) } : {}),
         };
         try {
             setSaving(true);
@@ -169,6 +199,39 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
                         onChange={setShift}
                         placeholder="Sin turno"
                     />
+                    {campusOptions.length > 1 && (
+                        <FieldShell
+                            label="Planteles *"
+                            className="md:col-span-2"
+                            hint="Los planteles donde está el grupo; puede estar en varios.">
+                            <div className="flex flex-wrap gap-x-6 gap-y-2 py-2">
+                                {offeredCampuses.length === 0 && (
+                                    <span className="text-base-content/60 text-sm">
+                                        El nivel y el grado elegidos no comparten ningún plantel.
+                                    </span>
+                                )}
+                                {offeredCampuses.map((campus) => (
+                                    <label
+                                        key={campus.value}
+                                        className="label cursor-pointer justify-start gap-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            className="checkbox checkbox-sm"
+                                            checked={campusIds.includes(campus.value)}
+                                            onChange={() =>
+                                                setCampusIds((prev) =>
+                                                    prev.includes(campus.value)
+                                                        ? prev.filter((id) => id !== campus.value)
+                                                        : [...prev, campus.value],
+                                                )
+                                            }
+                                        />
+                                        {campus.label}
+                                    </label>
+                                ))}
+                            </div>
+                        </FieldShell>
+                    )}
                 </div>
 
                 <div className="modal-action">

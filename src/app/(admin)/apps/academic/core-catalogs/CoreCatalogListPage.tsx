@@ -15,6 +15,8 @@ import { cellText, useCoreCatalogList, useCoreCatalogOptions } from "./hooks";
 
 export default function CoreCatalogListPage({ config }: { config: CoreCatalogConfig }) {
     const { options, error: optionsError } = useCoreCatalogOptions(config);
+    // (with a single campus, its column says nothing)
+    const columns = config.columns.filter((column) => column.source !== "campuses" || options.campuses.length > 1);
     const {
         items,
         totalItems,
@@ -114,7 +116,7 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                                     <table className="table-zebra table w-full">
                                         <thead>
                                             <tr>
-                                                {config.columns.map((column) => (
+                                                {columns.map((column) => (
                                                     <th key={column.field}>{column.label}</th>
                                                 ))}
                                                 <th className="text-right">Acciones</th>
@@ -132,7 +134,7 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                                             ) : (
                                                 items.map((item) => (
                                                     <tr key={item.id}>
-                                                        {config.columns.map((column) => (
+                                                        {columns.map((column) => (
                                                             <td
                                                                 key={column.field}
                                                                 className={column.mono ? "font-mono text-sm" : ""}>

@@ -9,10 +9,12 @@ import { IAcademicGroup } from "@/interfaces/IAcademicGroup";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { deleteAcademicGroup } from "@/services/academic-group.service";
 
+import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import {
     EMPTY_NARROWING,
     GroupNarrowing,
@@ -31,7 +33,8 @@ const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, ""
 // each group's courses and enrollments (course-graph). The core may have the
 // same key in several stages or grades, so rows are per core id.
 export default function GroupsListPage() {
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
     const [stageKey, setStageKey] = useState("");
     const [narrowing, setNarrowing] = useState<GroupNarrowing>(EMPTY_NARROWING);
@@ -43,7 +46,12 @@ export default function GroupsListPage() {
     const [actionError, setActionError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(coreGroups, stageKey, narrowing);
+    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+        coreGroups,
+        stageKey,
+        narrowing,
+        campus.filter,
+    );
 
     const handleSaved = async (text: string) => {
         setEditing(undefined);
@@ -109,6 +117,7 @@ export default function GroupsListPage() {
                             </button>
                         </div>
                         <div className="mb-2 grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
+                            <CampusField campus={campus} onChange={() => changeStage("")} />
                             <SelectField
                                 label="Nivel"
                                 value={stageKey}

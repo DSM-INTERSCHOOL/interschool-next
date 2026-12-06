@@ -9,8 +9,10 @@ import { PageTitle } from "@/components/PageTitle";
 import { TermRead } from "@/interfaces/ITerm";
 import { getApiErrorMessage } from "@/lib/apiError";
 
+import { CampusField } from "../components/CampusField";
 import { ErrorAlert } from "../components/FormFields";
 import { SelectOption, useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import {
     TERM_DATE_STATUS,
@@ -40,12 +42,13 @@ const mergeYears = (years: SelectOption[], extra: string[]): SelectOption[] => {
 };
 
 export default function TermsListPage({ initialYear, initialStage }: TermsListPageProps) {
-    const { stages, stageLabel, programLabel } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages, stageLabel, programLabel } = useAcademicOptions(campus.filter);
     const { years } = useAcademicYearOptions();
     const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         terms,
-        rows,
+        rows: allRows,
         academicYearId,
         setAcademicYearId,
         academicStageId,
@@ -57,6 +60,12 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
         error,
         removeTerm,
     } = useTerms(stageOrder, initialYear, initialStage);
+    // with a campus, only the rows of its stages (a stage of none: shown)
+    const rows = useMemo(() => {
+        if (campus.filter === undefined) return allRows;
+        const keys = new Set(stages.map((stage) => stage.value));
+        return allRows.filter((term) => !term.academic_stage_id || keys.has(term.academic_stage_id));
+    }, [allRows, stages, campus.filter]);
     const [toDelete, setToDelete] = useState<TermRead | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -105,6 +114,7 @@ export default function TermsListPage({ initialYear, initialStage }: TermsListPa
                                         ))}
                                     </select>
                                 </div>
+                                <CampusField campus={campus} compact onChange={() => setAcademicStageId("")} />
                                 <div className="flex w-full flex-col gap-1 sm:w-48">
                                     <span className="text-base-content/70 text-sm">Nivel</span>
                                     <select

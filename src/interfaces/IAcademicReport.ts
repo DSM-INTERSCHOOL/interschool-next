@@ -48,6 +48,8 @@ export interface DatasetInfo {
 
 export interface AcademicReportFilters {
     academic_year_id: string;
+    /** the campus (plantel) id: only its stages, programs and groups */
+    campus_id?: string;
     academic_stage_id?: string;
     academic_program_id?: string;
     academic_modality_id?: string;

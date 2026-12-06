@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CatalogItem } from "@/interfaces/IAcademicCatalog";
 import { AcademicStageKey } from "@/interfaces/IAcademicStage";
@@ -8,9 +8,16 @@ import { getAcademicPrograms } from "@/services/academic-program.service";
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { getAllCatalogItems } from "@/services/academicCatalog.service";
 
+import { inCampus } from "./useCampuses";
+
 export interface SelectOption {
     value: string;
     label: string;
+}
+
+// The campuses (planteles) of a stage, program or modality.
+interface WithCampuses {
+    campusIds?: number[];
 }
 
 // Core programs/modalities, keyed the way course-graph stores them: by key,
@@ -43,15 +50,17 @@ const settledOr = <T>(result: PromiseSettledResult<T>, fallback: T): T =>
 
 // Dropdown options shared by the academic screens: academic stages, programs
 // and modalities (core API) plus academies, categories, departments and
-// faculties (course-graph).
-export const useAcademicOptions = () => {
-    const [stages, setStages] = useState<SelectOption[]>(FALLBACK_STAGES);
+// faculties (course-graph). With `campusFilter` (a filter screen's campus,
+// see useCampusSelection) only the stages, programs and modalities of that
+// campus ("": none chosen yet, nothing); without it, every one (forms).
+export const useAcademicOptions = (campusFilter?: string) => {
+    const [allStages, setStages] = useState<(SelectOption & WithCampuses)[]>(FALLBACK_STAGES);
     const [academies, setAcademies] = useState<SelectOption[]>([]);
     const [categories, setCategories] = useState<SelectOption[]>([]);
     const [departments, setDepartments] = useState<SelectOption[]>([]);
     const [faculties, setFaculties] = useState<SelectOption[]>([]);
-    const [programs, setPrograms] = useState<ProgramOption[]>([]);
-    const [modalities, setModalities] = useState<ModalityOption[]>([]);
+    const [allPrograms, setPrograms] = useState<(ProgramOption & WithCampuses)[]>([]);
+    const [allModalities, setModalities] = useState<(ModalityOption & WithCampuses)[]>([]);
     const [stagesFromCore, setStagesFromCore] = useState(false);
     const [loading, setLoading] = useState(true);
 
@@ -70,7 +79,11 @@ export const useAcademicOptions = () => {
                 ]);
             if (stageRes.status === "fulfilled" && stageRes.value.length > 0) {
                 setStages(
-                    stageRes.value.map((stage) => ({ value: stage.academic_stage_key, label: stage.description })),
+                    stageRes.value.map((stage) => ({
+                        value: stage.academic_stage_key,
+                        label: stage.description,
+                        campusIds: stage.campus_ids,
+                    })),
                 );
                 setStagesFromCore(true);
             }
@@ -82,6 +95,7 @@ export const useAcademicOptions = () => {
                     value: program.academic_program_key,
                     label: program.description || program.academic_program_key,
                     stageKey: stageKeyById.get(program.academic_stage_id),
+                    campusIds: program.campus_ids,
                 })),
             );
             setModalities(
@@ -89,6 +103,7 @@ export const useAcademicOptions = () => {
                     value: modality.academic_modality_key,
                     label: modality.description || modality.academic_modality_key,
                     programKey: programKeyById.get(modality.academic_program_id),
+                    campusIds: modality.campus_ids,
                 })),
             );
             setAcademies(toOptions(settledOr(academyRes, [])));
@@ -100,11 +115,26 @@ export const useAcademicOptions = () => {
         load();
     }, []);
 
+    // (the fallback stages, with no campuses, aren't narrowed)
+    const stages = useMemo(
+        () => (stagesFromCore ? allStages.filter((stage) => inCampus(stage.campusIds, campusFilter)) : allStages),
+        [allStages, stagesFromCore, campusFilter],
+    );
+    const programs = useMemo(
+        () => allPrograms.filter((program) => inCampus(program.campusIds, campusFilter)),
+        [allPrograms, campusFilter],
+    );
+    const modalities = useMemo(
+        () => allModalities.filter((modality) => inCampus(modality.campusIds, campusFilter)),
+        [allModalities, campusFilter],
+    );
+
+    // (labels of any stage or program, also of another campus)
     const stageLabel = (key?: string | null) =>
-        key ? (stages.find((stage) => stage.value === key)?.label ?? key) : "—";
+        key ? (allStages.find((stage) => stage.value === key)?.label ?? key) : "—";
 
     const programLabel = (key?: string | null) =>
-        key ? (programs.find((program) => program.value === key)?.label ?? key) : "—";
+        key ? (allPrograms.find((program) => program.value === key)?.label ?? key) : "—";
 
     return {
         stages,

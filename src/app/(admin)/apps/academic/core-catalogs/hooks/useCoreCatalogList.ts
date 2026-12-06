@@ -15,6 +15,13 @@ export const cellText = (
 ) => {
     const value = row[field];
     if (value === null || value === undefined || value === "") return "—";
+    if (Array.isArray(value)) {
+        // several ids (its campuses): their names
+        if (value.length === 0) return "—";
+        return value
+            .map((id) => (source && options[source].find((option) => option.value === String(id))?.label) ?? String(id))
+            .join(", ");
+    }
     if (!source) return String(value);
     return options[source].find((option) => option.value === String(value))?.label ?? String(value);
 };

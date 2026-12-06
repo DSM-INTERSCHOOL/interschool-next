@@ -10,11 +10,13 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { cloneGroupCourses, getCloneSummary } from "@/services/courseClone.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
+import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { groupCoursesPath } from "../groups/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import {
     EMPTY_NARROWING,
     GroupNarrowing,
@@ -37,7 +39,8 @@ interface RowResult {
 // modality, grade or key, and the ones to copy are checked.
 export default function CourseClonesPage() {
     const personId = useAuthStore((state) => state.personId);
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
     const { years } = useAcademicYearOptions();
     const [stageKey, setStageKey] = useState("");
@@ -53,7 +56,12 @@ export default function CourseClonesPage() {
     const [progress, setProgress] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(coreGroups, stageKey, narrowing);
+    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+        coreGroups,
+        stageKey,
+        narrowing,
+        campus.filter,
+    );
 
     // One row per group key (course-graph keys groups by it).
     const groups = useMemo(() => {
@@ -190,6 +198,7 @@ export default function CourseClonesPage() {
                             />
                         </div>
                         <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
+                            <CampusField campus={campus} onChange={() => changeStage("")} />
                             <SelectField
                                 label="Nivel"
                                 value={stageKey}

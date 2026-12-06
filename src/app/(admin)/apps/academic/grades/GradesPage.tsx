@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 
 import { PageTitle } from "@/components/PageTitle";
 
+import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { GradeCapture } from "./components/GradeCapture";
 import { SelectionFrame, optionLabel } from "./components/SelectionFrame";
 import { GradeSelection, useGradeCapture, useGradeFilters, useTermWindow, useUnsavedWarning } from "./hooks";
@@ -15,7 +17,8 @@ import { GradeSelection, useGradeCapture, useGradeFilters, useTermWindow, useUns
 type PendingChange = { field: keyof GradeSelection; value: string } | null;
 
 export default function GradesPage() {
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const {
         selection,
         setField,
@@ -31,7 +34,7 @@ export default function GradesPage() {
         course,
         term,
         error: filtersError,
-    } = useGradeFilters();
+    } = useGradeFilters(campus.filter);
     // the administrative capture: not bound by the terms' dates
     const capture = useGradeCapture(course?.course_id ?? "", selection.termId, "ADMIN");
     const { dirtyCount, discardChanges } = capture;
@@ -64,6 +67,9 @@ export default function GradesPage() {
                     canCollapse={ready}
                     items={[
                         { label: "Ciclo", value: optionLabel(years, selection.academicYearId) },
+                        ...(campus.options.length > 1
+                            ? [{ label: "Plantel", value: optionLabel(campus.options, campus.campusId) }]
+                            : []),
                         { label: "Nivel", value: optionLabel(stages, selection.academicStageId) },
                         { label: "Programa", value: optionLabel(programs, selection.programId) },
                         { label: "Modalidad", value: optionLabel(modalities, selection.modalityId) },
@@ -81,6 +87,7 @@ export default function GradesPage() {
                             onChange={(value) => changeField("academicYearId", value)}
                             placeholder="Selecciona un ciclo"
                         />
+                        <CampusField campus={campus} onChange={() => changeField("academicStageId", "")} />
                         <SelectField
                             label="Nivel"
                             value={selection.academicStageId}

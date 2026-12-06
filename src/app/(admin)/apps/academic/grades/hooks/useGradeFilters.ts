@@ -49,8 +49,9 @@ const byPosition = (a: CourseRead, b: CourseRead) =>
 
 // Cascading filters of the grade capture screen. Academic years and groups
 // come from the core API, courses and terms from course-graph; both sides
-// use the same keys ("2023", "SE1A").
-export const useGradeFilters = () => {
+// use the same keys ("2023", "SE1A"). `campusFilter`: the screen's campus
+// (see useCampusSelection), narrowing the groups.
+export const useGradeFilters = (campusFilter?: string) => {
     const [selection, setSelection] = useState<GradeSelection>(EMPTY);
     const { years, error: yearsError } = useAcademicYearOptions();
     const coreGroups = useCoreGroups();
@@ -65,6 +66,7 @@ export const useGradeFilters = () => {
         coreGroups,
         academicStageId,
         selection,
+        campusFilter,
     );
 
     useEffect(() => {

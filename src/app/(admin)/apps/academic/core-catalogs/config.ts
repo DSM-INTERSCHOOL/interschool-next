@@ -9,7 +9,9 @@ export type OptionSource = "stages" | "programs" | "modalities" | "campuses" | "
 export interface CoreCatalogField {
     name: string; // field of the core row
     label: string;
-    kind: "text" | "number" | "select";
+    // campuses: the campuses (planteles) it is in, as checkboxes (not shown
+    // with a single campus: core ties it to that one)
+    kind: "text" | "number" | "select" | "campuses";
     source?: OptionSource; // for selects
     required?: boolean;
     createOnly?: boolean; // core doesn't let it change once created
@@ -22,6 +24,9 @@ export interface CoreCatalogField {
     placeholder?: string;
     hint?: string;
     wide?: boolean; // spans both columns
+    // campuses: only those of the records chosen in these fields (a program
+    // only where its stage is; a grade where its stage, program and modality)
+    campusesOf?: string[];
 }
 
 export interface CoreCatalogColumn {
@@ -68,6 +73,19 @@ const statusField = (required: boolean): CoreCatalogField => ({
     defaultValue: "ACTIVO",
 });
 
+const campusesField = (required: boolean, campusesOf?: string[]): CoreCatalogField => ({
+    name: "campus_ids",
+    campusesOf,
+    label: "Planteles",
+    kind: "campuses",
+    source: "campuses",
+    required,
+    wide: true,
+    hint: "Los planteles donde se ofrece; puede estar en varios.",
+});
+
+const campusesColumn: CoreCatalogColumn = { label: "Planteles", field: "campus_ids", source: "campuses" };
+
 const scheduleField: CoreCatalogField = { name: "schedule", label: "Horario", kind: "text" };
 
 export const CORE_CATALOGS = {
@@ -92,19 +110,19 @@ export const CORE_CATALOGS = {
                 hint: "Orden en que se muestran los niveles.",
             },
             statusField(true),
-            { name: "campus_id", label: "Campus", kind: "select", source: "campuses" },
             scheduleField,
             { name: "grade_class", label: "Clase de calificación", kind: "text" },
             { name: "academic_stage_cert", label: "Clave de certificado", kind: "text" },
             { name: "academic_stage_iedu", label: "Clave IEDU", kind: "text" },
             { name: "spei_prefix", label: "Prefijo SPEI", kind: "text" },
             { name: "spei_cost_center", label: "Centro de costo SPEI", kind: "text" },
+            campusesField(true),
         ],
         columns: [
             { label: "Clave", field: "academic_stage_key", mono: true },
             { label: "Descripción", field: "description" },
             { label: "Orden", field: "precedence" },
-            { label: "Campus", field: "campus_id", source: "campuses" },
+            campusesColumn,
             { label: "Estado", field: "status", source: "status" },
         ],
     },
@@ -131,11 +149,13 @@ export const CORE_CATALOGS = {
             { name: "description", label: "Descripción", kind: "text", required: true, placeholder: "Ej. BÁSICO" },
             statusField(false),
             scheduleField,
+            campusesField(true, ["academic_stage_id"]),
         ],
         columns: [
             { label: "Clave", field: "academic_program_key", mono: true },
             { label: "Descripción", field: "description" },
             { label: "Nivel", field: "academic_stage_id", source: "stages" },
+            campusesColumn,
             { label: "Estado", field: "status", source: "status" },
         ],
     },
@@ -178,11 +198,13 @@ export const CORE_CATALOGS = {
             },
             statusField(false),
             scheduleField,
+            campusesField(true, ["academic_program_id"]),
         ],
         columns: [
             { label: "Clave", field: "academic_modality_key", mono: true },
             { label: "Descripción", field: "description" },
             { label: "Programa", field: "academic_program_id", source: "programs" },
+            campusesColumn,
             { label: "Estado", field: "status", source: "status" },
         ],
     },
@@ -222,6 +244,7 @@ export const CORE_CATALOGS = {
             },
             keyField("program_year_key", "Ej. 1"),
             { name: "description", label: "Descripción", kind: "text", placeholder: "Ej. PRIMERO", wide: true },
+            campusesField(true, ["academic_stage_id", "academic_program_id", "academic_modality_id"]),
         ],
         columns: [
             { label: "Clave", field: "program_year_key", mono: true },
@@ -229,6 +252,7 @@ export const CORE_CATALOGS = {
             { label: "Nivel", field: "academic_stage_id", source: "stages" },
             { label: "Programa", field: "academic_program_id", source: "programs" },
             { label: "Modalidad", field: "academic_modality_id", source: "modalities" },
+            campusesColumn,
         ],
     },
 } satisfies Record<string, CoreCatalogConfig>;

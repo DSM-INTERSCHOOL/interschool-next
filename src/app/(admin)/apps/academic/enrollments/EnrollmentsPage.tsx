@@ -6,11 +6,13 @@ import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 
+import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { groupCoursesPath } from "../groups/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import {
     EMPTY_NARROWING,
     GroupNarrowing,
@@ -48,7 +50,8 @@ const STATUS_BADGE: Record<EnrollmentStatus, string> = {
 // Enrollment of a group's students (core group enrollments) in the group's
 // courses for an academic year (course-graph), and the courses' teachers.
 export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
-    const { stages } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages } = useAcademicOptions(campus.filter);
     const { years, error: yearsError } = useAcademicYearOptions();
     const coreGroups = useCoreGroups();
     const [academicYearId, setAcademicYearId] = useState(initial.year ?? "");
@@ -61,7 +64,12 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
     const [bulkCourse, setBulkCourse] = useState(ALL_COURSES);
     const [pendingUnenroll, setPendingUnenroll] = useState<PendingUnenroll | null>(null);
 
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(coreGroups, stageKey, narrowing);
+    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+        coreGroups,
+        stageKey,
+        narrowing,
+        campus.filter,
+    );
 
     // Default to the most recent academic year.
     useEffect(() => {
@@ -171,6 +179,7 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                     onChange={setAcademicYearId}
                                     placeholder="Selecciona un ciclo"
                                 />
+                                <CampusField campus={campus} onChange={() => changeStage("")} />
                                 <SelectField
                                     label="Nivel"
                                     value={stageKey}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AppLink as Link } from "@/components/AppLink";
 import DeleteConfirmationModal from "@/components/DeleteConfirmationModal";
@@ -8,14 +8,16 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 import { getApiErrorMessage } from "@/lib/apiError";
 
+import { CampusField } from "../components/CampusField";
 import { ErrorAlert } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { CURRICULUMS_PATH, curriculumPath, statusBadgeClass } from "./constants";
 import { useCurriculums } from "./hooks";
 
 export default function CurriculumsListPage() {
     const {
-        curriculums,
+        curriculums: allCurriculums,
         totalCount,
         search,
         setSearch,
@@ -26,7 +28,16 @@ export default function CurriculumsListPage() {
         error,
         removeCurriculum,
     } = useCurriculums();
-    const { stages, stageLabel, programLabel } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const { stages, stageLabel, programLabel } = useAcademicOptions(campus.filter);
+    // with a campus, only the rows of its stages (a stage of none: shown)
+    const curriculums = useMemo(() => {
+        if (campus.filter === undefined) return allCurriculums;
+        const keys = new Set(stages.map((stage) => stage.value));
+        return allCurriculums.filter(
+            (curriculum) => !curriculum.academic_stage_id || keys.has(curriculum.academic_stage_id),
+        );
+    }, [allCurriculums, stages, campus.filter]);
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -76,6 +87,7 @@ export default function CurriculumsListPage() {
                                         </button>
                                     )}
                                 </label>
+                                <CampusField campus={campus} bare onChange={() => setAcademicStageId("")} />
                                 <select
                                     className="select select-sm w-full sm:w-48"
                                     value={academicStageId}

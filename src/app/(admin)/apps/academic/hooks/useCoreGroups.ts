@@ -3,10 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { IAcademicGroup } from "@/interfaces/IAcademicGroup";
 import { getAcademicGroups } from "@/services/academic-group.service";
 import { getAcademicModalities } from "@/services/academic-modality.service";
+import { getProgramYears } from "@/services/program-year.service";
 import { getAcademicPrograms } from "@/services/academic-program.service";
+import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { getVigentAcademicYears } from "@/services/academic-year.service";
 
 import { SelectOption } from "./useAcademicOptions";
+import { inCampus } from "./useCampuses";
 
 // Academic years and groups live in the core API. Their keys ("2023",
 // "SE1A") are the ones course-graph stores on courses and enrollments.
@@ -48,16 +51,20 @@ export const useCoreGroups = () => {
     // Course-graph stores programs and modalities by key, not by core id.
     const [programKeys, setProgramKeys] = useState<Map<number, string>>(new Map());
     const [modalityKeys, setModalityKeys] = useState<Map<number, string>>(new Map());
+    // The campuses (planteles) of each stage, program and modality (by core id).
+    const [campusesOf, setCampusesOf] = useState<CampusesOf>(NO_CAMPUSES);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
         setError(null);
-        const [groupRes, programRes, modalityRes] = await Promise.allSettled([
+        const [groupRes, programRes, modalityRes, stageRes, yearRes] = await Promise.allSettled([
             getAcademicGroups(),
             getAcademicPrograms(),
             getAcademicModalities(),
+            getAcademicStagesByPrecedence(),
+            getProgramYears(),
         ]);
         if (groupRes.status === "fulfilled") setAllGroups(groupRes.value);
         else setError("No se pudieron cargar los grupos");
@@ -71,6 +78,24 @@ export const useCoreGroups = () => {
             setModalityNames(new Map(modalityRes.value.map((m) => [m.id, m.description || m.academic_modality_key])));
             setModalityKeys(new Map(modalityRes.value.map((m) => [m.id, m.academic_modality_key])));
         }
+        setCampusesOf({
+            stages: new Map(
+                stageRes.status === "fulfilled" ? stageRes.value.map((stage) => [stage.id, stage.campus_ids]) : [],
+            ),
+            programs: new Map(
+                programRes.status === "fulfilled"
+                    ? programRes.value.map((program) => [program.id, program.campus_ids])
+                    : [],
+            ),
+            modalities: new Map(
+                modalityRes.status === "fulfilled"
+                    ? modalityRes.value.map((modality) => [modality.id, modality.campus_ids])
+                    : [],
+            ),
+            programYears: new Map(
+                yearRes.status === "fulfilled" ? yearRes.value.map((year) => [year.id, year.campus_ids]) : [],
+            ),
+        });
         setLoading(false);
     }, []);
 
@@ -78,7 +103,31 @@ export const useCoreGroups = () => {
         load();
     }, [load]);
 
-    return { allGroups, programNames, modalityNames, programKeys, modalityKeys, loading, error, reload: load };
+    return {
+        allGroups,
+        programNames,
+        modalityNames,
+        programKeys,
+        modalityKeys,
+        campusesOf,
+        loading,
+        error,
+        reload: load,
+    };
+};
+
+interface CampusesOf {
+    stages: Map<number, number[] | undefined>;
+    programs: Map<number, number[] | undefined>;
+    modalities: Map<number, number[] | undefined>;
+    programYears: Map<number, number[] | undefined>;
+}
+
+const NO_CAMPUSES: CampusesOf = {
+    stages: new Map(),
+    programs: new Map(),
+    modalities: new Map(),
+    programYears: new Map(),
 };
 
 export interface GroupNarrowing {
@@ -109,16 +158,39 @@ export const groupLabel = (group: IAcademicGroup) =>
 // Program, modality and grade only narrow the group list. Each offers the
 // values found in the groups that pass the filters above it; screens hide a
 // filter with fewer than two values, since it would not narrow anything.
-// An empty stage key means every stage.
+// An empty stage key means every stage. With `campusFilter` (the screen's
+// campus, see useCampusSelection) only the groups in that campus whose stage,
+// program, modality and grade are in it too: each select offers what the
+// ones above it leave.
 export const useGroupNarrowing = (
-    { allGroups, programNames, modalityNames }: ReturnType<typeof useCoreGroups>,
+    { allGroups, programNames, modalityNames, campusesOf }: ReturnType<typeof useCoreGroups>,
     stageKey: string,
     { programId, modalityId, programYearKey }: GroupNarrowing,
+    campusFilter?: string,
 ) => {
+    const campusGroups = useMemo(
+        () =>
+            campusFilter === undefined
+                ? allGroups
+                : allGroups.filter((group) => {
+                      const of = (map: Map<number, number[] | undefined>, id: number | null | undefined) =>
+                          id == null ? true : inCampus(map.get(id), campusFilter);
+                      return (
+                          inCampus(group.campus_ids, campusFilter) &&
+                          of(campusesOf.stages, group.academic_stage_id) &&
+                          of(campusesOf.programYears, group.program_year_id) &&
+                          of(campusesOf.programs, group.program_year?.academic_program_id) &&
+                          of(campusesOf.modalities, group.program_year?.academic_modality_id)
+                      );
+                  }),
+        [allGroups, campusesOf, campusFilter],
+    );
     const stageGroups = useMemo(
         () =>
-            stageKey ? allGroups.filter((group) => group.academic_stage?.academic_stage_key === stageKey) : allGroups,
-        [allGroups, stageKey],
+            stageKey
+                ? campusGroups.filter((group) => group.academic_stage?.academic_stage_key === stageKey)
+                : campusGroups,
+        [campusGroups, stageKey],
     );
     const programGroups = useMemo(
         () =>
@@ -148,9 +220,10 @@ export const useGroupNarrowing = (
                 stageGroups
                     .map((group) => group.program_year?.academic_program_id)
                     .filter((id): id is number => id != null)
+                    .filter((id) => inCampus(campusesOf.programs.get(id), campusFilter))
                     .map((id) => ({ value: String(id), label: programNames.get(id) ?? String(id) })),
             ),
-        [stageGroups, programNames],
+        [stageGroups, programNames, campusesOf, campusFilter],
     );
     const modalities = useMemo(
         () =>
@@ -158,9 +231,10 @@ export const useGroupNarrowing = (
                 programGroups
                     .map((group) => group.program_year?.academic_modality_id)
                     .filter((id): id is number => id != null)
+                    .filter((id) => inCampus(campusesOf.modalities.get(id), campusFilter))
                     .map((id) => ({ value: String(id), label: modalityNames.get(id) ?? String(id) })),
             ),
-        [programGroups, modalityNames],
+        [programGroups, modalityNames, campusesOf, campusFilter],
     );
     const programYears = useMemo(
         () =>

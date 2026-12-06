@@ -11,4 +11,6 @@ export interface IAcademicModality {
     modified?: string;
     created_by?: string | null;
     last_modified_by?: string | null;
+    /** the campuses (planteles) it is in */
+    campus_ids?: number[];
 }

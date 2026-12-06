@@ -175,7 +175,8 @@ export default function ActasPage() {
     const severalTerms = termQuery?.term === ALL_TERMS || !!termQuery?.terms;
 
     const query = useMemo<DatasetQuery | null>(() => {
-        if (!yearKey || !termQuery || columns.length === 0) return null;
+        // (with several campuses, one chosen first)
+        if (!yearKey || filterState.campusId === "" || !termQuery || columns.length === 0) return null;
         return {
             filters: toFilters(filterState),
             format_code: formatCode || null,
