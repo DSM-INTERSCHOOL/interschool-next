@@ -9,6 +9,9 @@ export interface CatalogConfig {
     idPlaceholder: string;
     namePlaceholder: string;
     emptyIcon: string;
+    // the whole catalog in one table, its order changed with arrows (the
+    // order the concentrados group the subjects in)
+    orderable?: boolean;
 }
 
 export const CATALOGS: Record<AcademicCatalogKey, CatalogConfig> = {
@@ -21,6 +24,7 @@ export const CATALOGS: Record<AcademicCatalogKey, CatalogConfig> = {
         idPlaceholder: "Ej. AMAT",
         namePlaceholder: "Ej. Academia de Matemáticas",
         emptyIcon: "lucide--school",
+        orderable: true,
     },
     categories: {
         key: "categories",
@@ -31,6 +35,7 @@ export const CATALOGS: Record<AcademicCatalogKey, CatalogConfig> = {
         idPlaceholder: "Ej. 1OF",
         namePlaceholder: "Ej. OFICIALES",
         emptyIcon: "lucide--tags",
+        orderable: true,
     },
     departments: {
         key: "departments",

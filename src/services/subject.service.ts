@@ -44,12 +44,48 @@ export const createSubject = async ({ schoolId, dto }: ServiceArgs & { dto: Subj
     return response.data;
 };
 
+// `propagateYears`: the academic years whose group subjects that took its
+// old classification (faculty, academy, department, category) take the new
+// one; `propagateCurricula`: its curriculum subjects too.
 export const updateSubject = async ({
     schoolId,
     subjectId,
     dto,
-}: SubjectArgs & { dto: SubjectUpdate }): Promise<SubjectRead> => {
-    const response = await courseApi.patch<SubjectRead>(subjectPath(schoolId, subjectId), dto);
+    propagateYears = [],
+    propagateCurricula = false,
+}: SubjectArgs & {
+    dto: SubjectUpdate;
+    propagateYears?: string[];
+    propagateCurricula?: boolean;
+}): Promise<SubjectRead> => {
+    const params = new URLSearchParams();
+    propagateYears.forEach((year) => params.append("propagate_years", year));
+    if (propagateCurricula) params.append("propagate_curricula", "true");
+    const query = params.toString();
+    const response = await courseApi.patch<SubjectRead>(
+        `${subjectPath(schoolId, subjectId)}${query ? `?${query}` : ""}`,
+        dto,
+    );
+    return response.data;
+};
+
+export interface SubjectDependents {
+    courses_by_year: Record<string, number>; // academic year key → group subjects
+    curriculum_subjects: number;
+}
+
+// Its group subjects per year and curriculum subjects that have its value of
+// any of `fields`: what changing them can reach.
+export const getSubjectDependents = async ({
+    schoolId,
+    subjectId,
+    fields,
+}: SubjectArgs & { fields: string[] }): Promise<SubjectDependents> => {
+    const params = new URLSearchParams();
+    fields.forEach((field) => params.append("fields", field));
+    const response = await courseApi.get<SubjectDependents>(
+        `${subjectPath(schoolId, subjectId)}/dependents?${params.toString()}`,
+    );
     return response.data;
 };
 

@@ -20,6 +20,7 @@ export const effectiveClosing = (
         if (
             candidate.academic_year_id !== term.academic_year_id ||
             candidate.academic_stage_id !== term.academic_stage_id ||
+            (candidate.campus_id ?? "") !== (term.campus_id ?? "") ||
             candidate.term_id !== term.term_id
         )
             continue;
@@ -45,13 +46,15 @@ export const termClosedReason = (term: TermRead | null, closingTime?: string | n
     return null;
 };
 
-// The term's capture window: the full term and why it is closed, if it is.
-// For a teacher (personId) in a course, with their extensions: `extension`
-// is the one that keeps it open past the term's closing.
+// The term's capture window: the full term (the one the group takes: its
+// campus's own, or the general one) and why it is closed, if it is. For a
+// teacher (personId) in a course, with their extensions: `extension` is the
+// one that keeps it open past the term's closing.
 export const useTermWindow = (
     academicYearId: string,
     academicStageId: string,
     termId: string,
+    groupId: string,
     teacher?: { personId: string | null; courseId: string },
 ) => {
     const [term, setTerm] = useState<TermRead | null>(null);
@@ -60,15 +63,15 @@ export const useTermWindow = (
 
     useEffect(() => {
         setTerm(null);
-        if (!academicYearId || !academicStageId || !termId) return;
+        if (!academicYearId || !academicStageId || !termId || !groupId) return;
         let cancelled = false;
-        getTerms({ schoolId: getOrgConfig().schoolId, academicYearId, academicStageId })
+        getTerms({ schoolId: getOrgConfig().schoolId, academicYearId, academicStageId, groupId })
             .then((terms) => !cancelled && setTerm(terms.find((t) => t.term_id === termId) ?? null))
             .catch(() => undefined);
         return () => {
             cancelled = true;
         };
-    }, [academicYearId, academicStageId, termId]);
+    }, [academicYearId, academicStageId, termId, groupId]);
 
     useEffect(() => {
         setExtensions([]);

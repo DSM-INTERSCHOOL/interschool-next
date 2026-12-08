@@ -5,7 +5,7 @@ import { EnrollmentRow, GroupStudent } from "@/interfaces/IEnrollment";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getGroupCourseTree } from "@/services/course.service";
-import { deleteEnrollment, enrollInCourse, getGroupEnrollments } from "@/services/enrollment.service";
+import { dropStudentCourse, enrollInCourse, getGroupEnrollments } from "@/services/enrollment.service";
 import { getGroupStudents } from "@/services/group-student.service";
 
 import { YearOption } from "../../hooks/useCoreGroups";
@@ -42,7 +42,8 @@ const subtreeIds = (course: CourseTreeNode): string[] => [
 // Students of a group (core) against the group's courses (course-graph):
 // who is enrolled in which root course, and actions to enroll/unenroll.
 // Enrolling in a root course also enrolls in its sub-courses (API side);
-// unenrolling removes the enrollments of the whole subtree.
+// unenrolling removes the enrollments of the whole subtree, with the
+// student's grades in it.
 export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, groupIds: number[]) => {
     const [students, setStudents] = useState<GroupStudent[]>([]);
     const [courses, setCourses] = useState<CourseTreeNode[]>([]);
@@ -193,24 +194,27 @@ export const useEnrollmentSheet = (year: YearOption | null, groupKey: string, gr
         run("Dando de baja...", async () => {
             const { schoolId } = getOrgConfig();
             let count = 0;
+            let deleted = 0;
             for (const personId of personIds) {
                 for (const courseId of courseIds) {
                     const found = enrollmentsByRoot.get(`${personId}|${courseId}`) ?? [];
                     if (found.length === 0) continue;
-                    // Deleting the root enrollment also deletes the ones of its
-                    // sub-courses (API side). Sub-course enrollments without a
-                    // root one are deleted one by one.
-                    const root = found.find((enrollment) => enrollment.course_id === courseId);
-                    const ids = (root ? [root] : found).map((enrollment) => enrollment.enrollment_internal_id);
-                    for (const enrollmentId of ids) await deleteEnrollment({ schoolId, enrollmentId });
+                    // out of the course and its sub-courses, their grades in
+                    // them deleted (confirmed before as irreversible)
+                    const result = await dropStudentCourse({ schoolId, personId, courseId });
+                    deleted += result.deleted;
                     count++;
                 }
             }
+            const grades =
+                deleted === 0
+                    ? ""
+                    : ` (se eliminaron ${deleted === 1 ? "1 calificación" : `${deleted} calificaciones`})`;
             return count === 0
                 ? "No había inscripciones que dar de baja"
                 : count === 1
-                  ? "Se dio de baja 1 inscripción"
-                  : `Se dieron de baja ${count} inscripciones`;
+                  ? `Se dio de baja 1 inscripción${grades}`
+                  : `Se dieron de baja ${count} inscripciones${grades}`;
         });
 
     return {

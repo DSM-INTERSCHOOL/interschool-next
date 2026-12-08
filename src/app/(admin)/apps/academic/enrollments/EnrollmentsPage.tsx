@@ -5,9 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { getOrgConfig } from "@/lib/orgConfig";
+import { countCourseGrades } from "@/services/enrollment.service";
 
 import { CampusField } from "../components/CampusField";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { CourseDropModal, DroppedCourse } from "../components/CourseDropModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
 import { groupCoursesPath } from "../groups/constants";
@@ -35,6 +38,7 @@ interface PendingUnenroll {
     personIds: string[];
     courseIds: string[];
     description: string;
+    withGrades: DroppedCourse[]; // the student-course pairs with grades (deleted)
 }
 
 interface EnrollmentsPageProps {
@@ -63,8 +67,10 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [bulkCourse, setBulkCourse] = useState(ALL_COURSES);
     const [pendingUnenroll, setPendingUnenroll] = useState<PendingUnenroll | null>(null);
+    const [checking, setChecking] = useState(false);
+    const [checkError, setCheckError] = useState<string | null>(null);
 
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
@@ -150,9 +156,35 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
 
     const courseName = (courseId: string) => courses.find((course) => course.course_id === courseId)?.name ?? courseId;
 
+    // Before unenrolling, the grades it would delete (asked as irreversible).
+    const askUnenroll = async (target: Omit<PendingUnenroll, "withGrades">) => {
+        setChecking(true);
+        setCheckError(null);
+        try {
+            const counts = await countCourseGrades({
+                schoolId: getOrgConfig().schoolId,
+                personIds: target.personIds,
+                courseIds: target.courseIds,
+            });
+            const names = new Map(rows.map((row) => [row.personId, row.name]));
+            setPendingUnenroll({
+                ...target,
+                withGrades: counts.map((count) => ({
+                    key: `${count.person_id}|${count.course_id}`,
+                    name: `${names.get(count.person_id) ?? count.person_id} · ${courseName(count.course_id)}`,
+                    grades: count.grades,
+                })),
+            });
+        } catch (err) {
+            setCheckError(getApiErrorMessage(err, "No se pudieron leer sus calificaciones"));
+        } finally {
+            setChecking(false);
+        }
+    };
+
     const toggleCell = (row: StudentRow, courseId: string) => {
         if (row.enrolled.has(courseId))
-            setPendingUnenroll({
+            askUnenroll({
                 personIds: [row.personId],
                 courseIds: [courseId],
                 description: `a ${row.name} de ${courseName(courseId)}`,
@@ -161,7 +193,7 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
     };
 
     const ready = !!year && !!groupKey;
-    const disabled = !!busy || loading;
+    const disabled = !!busy || loading || checking;
 
     return (
         <>
@@ -193,6 +225,8 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
+                                    fromCatalog={fromCatalog}
+                                    gradeAsk={gradeAsk}
                                 />
                                 <SelectField
                                     label="Grupo"
@@ -266,6 +300,7 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                 <>
                                     <ErrorAlert message={error} />
                                     <ErrorAlert message={actionError} />
+                                    <ErrorAlert message={checkError} />
                                     {message && (
                                         <div className="alert alert-success mb-4">
                                             <span className="iconify lucide--check-circle size-6"></span>
@@ -339,7 +374,7 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                                             className="btn btn-error btn-outline btn-sm"
                                                             disabled={disabled}
                                                             onClick={() =>
-                                                                setPendingUnenroll({
+                                                                askUnenroll({
                                                                     personIds: selectedIds,
                                                                     courseIds: bulkCourseIds,
                                                                     description: `a ${selectedIds.length} ${selectedIds.length === 1 ? "alumno" : "alumnos"} de ${
@@ -380,7 +415,7 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                                                     aria-label="Seleccionar todos"
                                                                 />
                                                             </th>
-                                                            <th>Matrícula</th>
+                                                            <th>Folio</th>
                                                             <th>Alumno</th>
                                                             <th className="text-center">Materias</th>
                                                             {courses.map((course) => (
@@ -471,18 +506,21 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                 )}
             </div>
 
-            <ConfirmModal
+            <CourseDropModal
                 isOpen={pendingUnenroll !== null}
                 title="Dar de baja"
-                message={
+                intro={
                     <>
-                        ¿Dar de baja {pendingUnenroll?.description}? Sus calificaciones en esas materias dejan de
-                        mostrarse en la captura.
+                        ¿Dar de baja {pendingUnenroll?.description}? También se da de baja de sus submaterias
+                        {pendingUnenroll?.withGrades.length
+                            ? "; se eliminan sus calificaciones en:"
+                            : ". No tienen calificaciones en ellas."}
                     </>
                 }
+                courses={pendingUnenroll?.withGrades ?? []}
                 confirmLabel="Dar de baja"
-                loading={!!busy}
-                onClose={() => setPendingUnenroll(null)}
+                saving={!!busy}
+                onCancel={() => setPendingUnenroll(null)}
                 onConfirm={async () => {
                     const target = pendingUnenroll;
                     setPendingUnenroll(null);

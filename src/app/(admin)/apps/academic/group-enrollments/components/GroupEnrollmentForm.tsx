@@ -9,6 +9,7 @@ import { getGroupStudents } from "@/services/group-student.service";
 import { SelectField, TextField } from "../../components/FormFields";
 import { inCampus } from "../../hooks/useCampuses";
 import { groupLabel } from "../../hooks/useCoreGroups";
+import { gradeAsks as gradeAsksFor, gradeLabel, isGradeOf } from "../../lib/grades";
 import { PlacementCatalog } from "../hooks/usePlacementCatalog";
 import { PlacementInput } from "../hooks/useStudentGroupEnrollments";
 
@@ -68,8 +69,11 @@ const CLEARS: Partial<Record<keyof FormState, (keyof FormState)[]>> = {
 
 // Placement of a group enrollment: stage (required), then program, modality,
 // grade and group, all optional; an enrollment without grade and/or group is
-// a partial one. Picking a group fills in its grade, program, modality and
-// shift. The stage can't change on edit (it is part of the core's key).
+// a partial one. The grades offered are those of exactly what is chosen: the
+// stage's without program, the program's without modality, the modality's;
+// when there are none, the next choice is asked first. Picking a group
+// fills in its grade, program, modality and shift. The stage can't change on
+// edit (it is part of the core's key).
 // Groups are picked by record: the catalog has several groups with the same
 // key, each its own record, so the options tell them apart by grade, shift
 // and the students they have in the year.
@@ -84,11 +88,13 @@ export function GroupEnrollmentForm({
     onSave,
 }: GroupEnrollmentFormProps) {
     const { stages, programs, modalities, programYears, campuses } = catalog;
+    // (the grade says its program and modality when the enrollment doesn't)
+    const currentYear = programYears.find((year) => year.id === current?.program_year_id);
     const [form, setForm] = useState<FormState>(() => ({
         campusId: idText(current?.campus_id ?? (campuses.length === 1 ? campuses[0].id : null)),
         stageId: idText(current?.academic_stage_id),
-        programId: idText(current?.academic_program_id),
-        modalityId: idText(current?.academic_modality_id),
+        programId: idText(current?.academic_program_id ?? currentYear?.academic_program_id),
+        modalityId: idText(current?.academic_modality_id ?? currentYear?.academic_modality_id),
         programYearId: idText(current?.program_year_id),
         groupId: idText(current?.academic_group_id),
         shift: normalizeShift(current?.shift) ?? current?.shift ?? "",
@@ -138,15 +144,18 @@ export function GroupEnrollmentForm({
                     (year) =>
                         year.academic_stage_id === stageId &&
                         inCampus(year.campus_ids, campus) &&
-                        (programId == null || year.academic_program_id === programId) &&
-                        (modalityId == null || year.academic_modality_id === modalityId),
+                        isGradeOf(year, programId, modalityId),
                 )
                 .sort((a, b) => a.program_year_key.localeCompare(b.program_year_key, "es", { numeric: true }))
-                .map((year) => ({
-                    value: String(year.id),
-                    label: year.description || year.program_year_key,
-                })),
+                .map((year) => ({ value: String(year.id), label: gradeLabel(year) })),
         [programYears, stageId, programId, modalityId, campus],
+    );
+    // No grades for what is chosen: the next choice first.
+    const gradeAsks = gradeAsksFor(
+        stageId != null,
+        programYearOptions.length,
+        { chosen: programId != null, options: programOptions.length },
+        { chosen: modalityId != null, options: modalityOptions.length },
     );
     const stageGroups = useMemo(
         () => allGroups.filter((group) => stageOf(group) === stageId && inCampus(group.campus_ids, campus)),
@@ -174,9 +183,16 @@ export function GroupEnrollmentForm({
     }, [stageGroups, yearId]);
 
     const groupOptions = useMemo(() => {
+        // the grade with its program and modality keys: the same grade key is
+        // in several programs
         const gradeOf = (group: IAcademicGroup) => {
             const year = programYears.find((option) => option.id === group.program_year_id);
-            return year ? year.description || year.program_year_key : null;
+            if (!year) return null;
+            const program = programs.find((option) => option.id === year.academic_program_id);
+            const modality = modalities.find((option) => option.id === year.academic_modality_id);
+            return [program?.academic_program_key, modality?.academic_modality_key, gradeLabel(year)]
+                .filter(Boolean)
+                .join(" ");
         };
         const shiftOf = (group: IAcademicGroup) =>
             SHIFT_OPTIONS.find((option) => option.value === normalizeShift(group.school_shift))?.label;
@@ -201,7 +217,7 @@ export function GroupEnrollmentForm({
                 ].filter(Boolean);
                 return { value: String(group.id), label: `${groupLabel(group)} · ${details.join(" · ")}` };
             });
-    }, [stageGroups, programYears, studentCounts, programYearId, programId, modalityId]);
+    }, [stageGroups, programYears, programs, modalities, studentCounts, programYearId, programId, modalityId]);
 
     const set = (field: keyof FormState, value: string) =>
         setForm((prev) => {
@@ -272,14 +288,17 @@ export function GroupEnrollmentForm({
                         disabled={saving || !!current}
                         hint={current ? "Para cambiar de nivel, da de baja y crea otra inscripción." : undefined}
                     />
-                    <SelectField
-                        label="Programa"
-                        value={form.programId}
-                        options={programOptions}
-                        onChange={(value) => set("programId", value)}
-                        placeholder="Sin programa"
-                        disabled={saving || stageId == null}
-                    />
+                    {/* program and grade: only when the stage has them */}
+                    {(stageId == null || programOptions.length > 0) && (
+                        <SelectField
+                            label="Programa"
+                            value={form.programId}
+                            options={programOptions}
+                            onChange={(value) => set("programId", value)}
+                            placeholder="Sin programa"
+                            disabled={saving || stageId == null}
+                        />
+                    )}
                     {modalityOptions.length > 0 && (
                         <SelectField
                             label="Modalidad"
@@ -290,14 +309,16 @@ export function GroupEnrollmentForm({
                             disabled={saving}
                         />
                     )}
-                    <SelectField
-                        label="Grado"
-                        value={form.programYearId}
-                        options={programYearOptions}
-                        onChange={(value) => set("programYearId", value)}
-                        placeholder="Sin grado"
-                        disabled={saving || stageId == null}
-                    />
+                    {(stageId == null || programYearOptions.length > 0 || !!gradeAsks) && (
+                        <SelectField
+                            label="Grado"
+                            value={form.programYearId}
+                            options={programYearOptions}
+                            onChange={(value) => set("programYearId", value)}
+                            placeholder={gradeAsks ?? "Sin grado"}
+                            disabled={saving || stageId == null || !!gradeAsks}
+                        />
+                    )}
                     <SelectField
                         label="Grupo"
                         value={form.groupId}

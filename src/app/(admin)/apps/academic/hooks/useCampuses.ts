@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { IAcademicStage } from "@/interfaces/IAcademicStage";
 import { getOrgConfig } from "@/lib/orgConfig";
+import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { CoreCampus, getCampuses } from "@/services/group-student.service";
 
 import { SelectOption } from "./useAcademicOptions";
@@ -24,6 +26,28 @@ export const loadCampuses = (): Promise<CoreCampus[]> => {
         loaded.set(key, request);
     }
     return loaded.get(key)!;
+};
+
+const loadedStages = new Map<string, Promise<IAcademicStage[]>>();
+
+// The stages with their campuses, read once per school (to know whether the
+// stage says the campus; see useCampusSelection).
+const loadStages = (): Promise<IAcademicStage[]> => {
+    const key = String(getOrgConfig().schoolId);
+    if (!loadedStages.has(key)) {
+        const request = getAcademicStagesByPrecedence().catch((error) => {
+            loadedStages.delete(key);
+            throw error;
+        });
+        loadedStages.set(key, request);
+    }
+    return loadedStages.get(key)!;
+};
+
+// After the catalog changes: read again by the next screen that asks.
+export const forgetCampuses = () => {
+    loaded.delete(String(getOrgConfig().schoolId));
+    loadedStages.delete(String(getOrgConfig().schoolId));
 };
 
 export const campusLabel = (campus: CoreCampus) =>
@@ -52,43 +76,61 @@ export const useCampuses = () => {
     return { campuses, options, loading, error, single: campuses.length === 1 };
 };
 
-const storageKey = () => `academic.campus.${getOrgConfig().schoolId}`;
-
 /**
  * The campus a filter screen works in: the first filter (after the cycle),
  * from which the stages, programs, modalities and groups are offered. With a
- * single campus it's that one (the field isn't shown); with several, the
- * last one chosen (in any screen) until the user picks another.
+ * single campus it's that one (the field isn't shown); with several, none
+ * until the user picks one (each time the screen is opened: not remembered).
+ *
+ * When the stage says the campus (each stage is in a single campus, so each
+ * campus has its own stages), the campus isn't asked either (`byStage`): every
+ * stage is offered and its campus is the stage's (`campusOfStage`).
  *
  * `filter` is what the options are narrowed by: the campus id, "" while none
  * is chosen (nothing is offered) or undefined when the school's campuses
- * couldn't be read (nothing is narrowed).
+ * couldn't be read or the stage says the campus (nothing is narrowed).
  */
 export const useCampusSelection = () => {
-    const { campuses, options, loading, error, single } = useCampuses();
+    const { campuses, options, loading: campusesLoading, error, single } = useCampuses();
     const [chosen, setChosen] = useState("");
+    // stage key → its campus, when every stage is in a single one (null: not so)
+    const [stageCampus, setStageCampus] = useState<Map<string, string> | null>(null);
+    const [stagesLoading, setStagesLoading] = useState(true);
 
     useEffect(() => {
-        try {
-            setChosen(window.localStorage.getItem(storageKey()) ?? "");
-        } catch {
-            // no storage: chosen each time
-        }
+        let cancelled = false;
+        loadStages()
+            .then((stages) => {
+                if (cancelled) return;
+                const each = stages.length > 0 && stages.every((stage) => stage.campus_ids?.length === 1);
+                setStageCampus(
+                    each
+                        ? new Map(stages.map((stage) => [stage.academic_stage_key, String(stage.campus_ids![0])]))
+                        : null,
+                );
+            })
+            .catch(() => !cancelled && setStageCampus(null))
+            .finally(() => !cancelled && setStagesLoading(false));
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     const campusId = single ? String(campuses[0].id) : options.some((option) => option.value === chosen) ? chosen : "";
 
-    const setCampusId = useCallback((value: string) => {
-        setChosen(value);
-        try {
-            window.localStorage.setItem(storageKey(), value);
-        } catch {
-            // no storage: not remembered
-        }
-    }, []);
+    const setCampusId = setChosen;
 
-    const filter: string | undefined = campuses.length === 0 ? (loading ? "" : undefined) : campusId;
-    return { campuses, options, campusId, setCampusId, single, loading, error, filter };
+    const loading = campusesLoading || (!single && stagesLoading);
+    const byStage = !single && options.length > 1 && stageCampus !== null;
+    const campusOfStage = useCallback(
+        (stageKey?: string | null): string | undefined =>
+            single ? campusId || undefined : stageKey ? stageCampus?.get(stageKey) : undefined,
+        [single, campusId, stageCampus],
+    );
+
+    const filter: string | undefined =
+        campuses.length === 0 ? (loading ? "" : undefined) : loading ? "" : byStage ? undefined : campusId;
+    return { campuses, options, campusId, setCampusId, single, loading, error, filter, byStage, campusOfStage };
 };
 
 export type CampusSelection = ReturnType<typeof useCampusSelection>;

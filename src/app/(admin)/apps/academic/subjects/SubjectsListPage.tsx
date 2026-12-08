@@ -10,6 +10,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 
 import { CampusField } from "../components/CampusField";
 import { Pagination } from "../components/Pagination";
+import { ToolbarSelect } from "../components/ToolbarSelect";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useCampusSelection } from "../hooks/useCampuses";
 import { CATALOG_SUBJECT_TYPE_OPTIONS, subjectTypeLabel } from "./constants";
@@ -76,65 +77,56 @@ export default function SubjectsListPage() {
             <div className="mt-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                                <label className="input input-sm flex w-full items-center gap-2 sm:w-72">
-                                    <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
-                                    <input
-                                        type="text"
-                                        placeholder="Buscar por clave, nombre o etiqueta"
-                                        className="grow"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Escape" && clearSearch()}
-                                    />
-                                    {search && (
-                                        <button
-                                            type="button"
-                                            onClick={clearSearch}
-                                            className="text-base-content/50 hover:text-base-content flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
-                                            title="Cancelar búsqueda"
-                                            aria-label="Cancelar búsqueda">
-                                            <span className="iconify lucide--x size-3.5"></span>
-                                        </button>
-                                    )}
-                                </label>
-                                <CampusField campus={campus} bare onChange={() => setAcademicStageId("")} />
-                                <select
-                                    className="select select-sm w-full sm:w-48"
-                                    value={academicStageId}
-                                    onChange={(e) => setAcademicStageId(e.target.value)}
-                                    aria-label="Filtrar por nivel académico">
-                                    <option value="">Todos los niveles</option>
-                                    {stages.map((stage) => (
-                                        <option key={stage.value} value={stage.value}>
-                                            {stage.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <select
-                                    className="select select-sm w-full sm:w-48"
-                                    value={subjectType}
-                                    onChange={(e) => setSubjectType(e.target.value)}
-                                    aria-label="Filtrar por tipo de materia">
-                                    <option value="">Todos los tipos</option>
-                                    {CATALOG_SUBJECT_TYPE_OPTIONS.map((type) => (
-                                        <option key={type.value} value={type.value}>
-                                            {type.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <button className="btn btn-ghost btn-sm" onClick={expandAll} title="Expandir todo">
-                                    <span className="iconify lucide--chevrons-up-down size-4"></span>
-                                </button>
-                                <button className="btn btn-ghost btn-sm" onClick={collapseAll} title="Contraer todo">
-                                    <span className="iconify lucide--chevrons-down-up size-4"></span>
-                                </button>
-                            </div>
+                        {/* the search with "new" above; the filters on the next row */}
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
+                            <label className="input input-sm flex w-full items-center gap-2 sm:w-96">
+                                <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
+                                <input
+                                    type="text"
+                                    placeholder="Buscar por clave, nombre o etiqueta"
+                                    className="grow"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    onKeyDown={(e) => e.key === "Escape" && clearSearch()}
+                                />
+                                {search && (
+                                    <button
+                                        type="button"
+                                        onClick={clearSearch}
+                                        className="text-base-content/50 hover:text-base-content flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                                        title="Cancelar búsqueda"
+                                        aria-label="Cancelar búsqueda">
+                                        <span className="iconify lucide--x size-3.5"></span>
+                                    </button>
+                                )}
+                            </label>
                             <Link href={`${BASE_PATH}/create`} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
                                 Nueva Materia
                             </Link>
+                        </div>
+                        <div className="mb-4 flex flex-wrap items-end gap-2">
+                            <CampusField campus={campus} compact onChange={() => setAcademicStageId("")} />
+                            <ToolbarSelect
+                                label="Nivel"
+                                value={academicStageId}
+                                options={stages}
+                                onChange={setAcademicStageId}
+                                placeholder="Todos los niveles"
+                            />
+                            <ToolbarSelect
+                                label="Tipo"
+                                value={subjectType}
+                                options={CATALOG_SUBJECT_TYPE_OPTIONS}
+                                onChange={setSubjectType}
+                                placeholder="Todos los tipos"
+                            />
+                            <button className="btn btn-ghost btn-sm" onClick={expandAll} title="Expandir todo">
+                                <span className="iconify lucide--chevrons-up-down size-4"></span>
+                            </button>
+                            <button className="btn btn-ghost btn-sm" onClick={collapseAll} title="Contraer todo">
+                                <span className="iconify lucide--chevrons-down-up size-4"></span>
+                            </button>
                         </div>
 
                         {deleteError && (

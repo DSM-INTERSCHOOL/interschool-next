@@ -56,7 +56,7 @@ export default function CourseClonesPage() {
     const [progress, setProgress] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
@@ -214,6 +214,8 @@ export default function CourseClonesPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
+                                    fromCatalog={fromCatalog}
+                                    gradeAsk={gradeAsk}
                                     minOptions={1}
                                 />
                             )}

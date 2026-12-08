@@ -29,15 +29,23 @@ export const getGroupCourses = async ({
     return response.data.data;
 };
 
-// Grading periods of an academic stage in an academic year.
+// Grading periods of an academic stage in an academic year; with a group,
+// the ones its courses take (its campus's own terms, if it has them, or the
+// general ones).
 export const getTermOptions = async ({
     schoolId,
     academicYearId,
     academicStageId,
-}: ServiceArgs & { academicYearId: string; academicStageId: string }): Promise<TermOption[]> => {
+    groupId,
+}: ServiceArgs & { academicYearId: string; academicStageId: string; groupId?: string | null }): Promise<
+    TermOption[]
+> => {
     const response = await courseApi.get<TermOption[]>(`/${schoolId}/selector-terms`, {
         // This endpoint takes "field:op:value" (selector-courses takes "::").
-        params: { filters: `academic_year_id:eq:${academicYearId},academic_stage_id:eq:${academicStageId}` },
+        params: {
+            filters: `academic_year_id:eq:${academicYearId},academic_stage_id:eq:${academicStageId}`,
+            group_id: groupId || undefined,
+        },
     });
     return response.data;
 };

@@ -4,6 +4,7 @@ import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 import { ErrorAlert, FieldShell, SelectField, TextField } from "../components/FormFields";
+import { LogoField } from "./components/LogoField";
 import { CoreCatalogConfig } from "./config";
 import { useCoreCatalogForm, useCoreCatalogOptions } from "./hooks";
 
@@ -16,11 +17,17 @@ export default function CoreCatalogFormPage({ config, itemId }: CoreCatalogFormP
     const { options, loading: optionsLoading, error: optionsError } = useCoreCatalogOptions(config);
     const {
         values,
+        logoFile,
+        logoRemoved,
+        chooseLogo,
+        removeLogo,
         setField,
         fieldOptions,
         isLocked,
         isHidden,
         campusOptions,
+        campusBlocker,
+        campusesReady,
         editing,
         loading,
         saveLoading,
@@ -53,9 +60,28 @@ export default function CoreCatalogFormPage({ config, itemId }: CoreCatalogFormP
                         const label = `${field.label}${field.required && !locked ? " *" : ""}`;
                         const className = field.wide ? "md:col-span-2" : undefined;
                         if (isHidden(field)) return null;
+                        if (field.kind === "logo") {
+                            return (
+                                <LogoField
+                                    key={field.name}
+                                    label={field.label}
+                                    hint={field.hint}
+                                    current={values[field.name] || null}
+                                    file={logoFile}
+                                    removed={logoRemoved}
+                                    onChoose={chooseLogo}
+                                    onRemove={removeLogo}
+                                    className={className}
+                                />
+                            );
+                        }
                         if (field.kind === "campuses") {
                             const chosen = (values[field.name] ?? "").split(",").filter(Boolean);
-                            const offered = campusOptions(field);
+                            const ready = campusesReady(field);
+                            // on edit every campus, those it can't be in disabled with why
+                            // (unless it's in it: it can be taken away)
+                            const offered = !ready ? [] : editing ? options.campuses : campusOptions(field);
+                            const firstParent = config.fields.find((other) => other.name === field.campusesOf?.[0]);
                             const toggle = (id: string) =>
                                 setField(
                                     field.name,
@@ -66,24 +92,44 @@ export default function CoreCatalogFormPage({ config, itemId }: CoreCatalogFormP
                             return (
                                 <FieldShell key={field.name} label={label} hint={hint} className={className}>
                                     <div className="flex flex-wrap gap-x-6 gap-y-2 py-2">
-                                        {offered.length === 0 && (
+                                        {!ready && (
+                                            <span className="text-base-content/60 text-sm">
+                                                Primero elige {firstParent?.label.toLowerCase()}.
+                                            </span>
+                                        )}
+                                        {ready && !editing && offered.length === 0 && (
                                             <span className="text-base-content/60 text-sm">
                                                 Lo elegido arriba no está en ningún plantel.
                                             </span>
                                         )}
-                                        {offered.map((campus) => (
-                                            <label
-                                                key={campus.value}
-                                                className="label cursor-pointer justify-start gap-2 text-sm">
-                                                <input
-                                                    type="checkbox"
-                                                    className="checkbox checkbox-sm"
-                                                    checked={chosen.includes(campus.value)}
-                                                    onChange={() => toggle(campus.value)}
-                                                />
-                                                {campus.label}
-                                            </label>
-                                        ))}
+                                        {offered.map((campus) => {
+                                            const checked = chosen.includes(campus.value);
+                                            const blocker = checked ? null : campusBlocker(field, campus.value);
+                                            return (
+                                                <label
+                                                    key={campus.value}
+                                                    className={`label justify-start gap-2 text-sm ${blocker ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+                                                    title={
+                                                        blocker
+                                                            ? `Primero agrega el plantel a su ${blocker.toLowerCase()}`
+                                                            : undefined
+                                                    }>
+                                                    <input
+                                                        type="checkbox"
+                                                        className="checkbox checkbox-sm"
+                                                        checked={checked}
+                                                        disabled={!!blocker}
+                                                        onChange={() => toggle(campus.value)}
+                                                    />
+                                                    {campus.label}
+                                                    {blocker && (
+                                                        <span className="text-base-content/60 text-xs">
+                                                            ({blocker.toLowerCase()} no está en este plantel)
+                                                        </span>
+                                                    )}
+                                                </label>
+                                            );
+                                        })}
                                     </div>
                                 </FieldShell>
                             );

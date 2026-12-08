@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
@@ -11,6 +11,7 @@ import { RELATION_AGGREGATION_OPTIONS } from "../curriculums/constants";
 import { FormulaRecalcModal } from "../formulas/components/FormulaRecalcModal";
 import { FORMULAS_PATH, formulaCreatePath } from "../formulas/constants";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { SubTermsModal } from "./components/SubTermsModal";
 import { TermExtensions } from "./components/TermExtensions";
@@ -33,9 +34,10 @@ interface TermFormPageProps {
     termKey?: TermKey;
     initialYear?: string;
     initialStage?: string;
+    initialCampus?: string;
 }
 
-export default function TermFormPage({ termKey, initialYear, initialStage }: TermFormPageProps) {
+export default function TermFormPage({ termKey, initialYear, initialStage, initialCampus }: TermFormPageProps) {
     const {
         formData,
         updateFormField,
@@ -51,19 +53,51 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
         savedDefinition,
         candidates,
         candidatesLoading,
+        ownCampuses,
         byFormula,
         formulas,
         reloadFormulas,
         recalc,
         runRecalc,
         finishRecalc,
-    } = useTermForm(termKey, initialYear, initialStage);
+    } = useTermForm(termKey, initialYear, initialStage, initialCampus);
     // The definition modal; `previousType`: the type to go back to when the
     // first definition is cancelled.
     const [defining, setDefining] = useState(false);
     const [previousType, setPreviousType] = useState<string | null>(null);
     const { stages, programs, modalities } = useAcademicOptions();
     const { years } = useAcademicYearOptions();
+    const campuses = useCampusSelection();
+    // The campus is asked only when there are several and the stage doesn't
+    // say it (each stage in a single campus).
+    const askCampus = campuses.options.length > 1 && !campuses.byStage && !campuses.loading;
+    // a term is general or of a campus with terms of its own (see useTermForm)
+    const campusOptions = useMemo(
+        () =>
+            campuses.options.filter(
+                (option) => ownCampuses.includes(option.value) || option.value === formData.campus_id,
+            ),
+        [campuses.options, ownCampuses, formData.campus_id],
+    );
+    // When the stage says the campus, a new term is that campus's if it has
+    // terms of its own for the year and stage (the general ones don't apply
+    // there), else general (it takes them).
+    const { byStage, campusOfStage } = campuses;
+    useEffect(() => {
+        if (isEdit || !byStage || candidatesLoading || !formData.academic_stage_id) return;
+        const stageCampus = campusOfStage(formData.academic_stage_id);
+        const wanted = stageCampus && ownCampuses.includes(stageCampus) ? stageCampus : "";
+        if (formData.campus_id !== wanted) updateFormField("campus_id", wanted);
+    }, [
+        isEdit,
+        byStage,
+        campusOfStage,
+        candidatesLoading,
+        ownCampuses,
+        formData.academic_stage_id,
+        formData.campus_id,
+        updateFormField,
+    ]);
 
     const stagePrograms = useMemo(
         () => programs.filter((program) => !program.stageKey || program.stageKey === formData.academic_stage_id),
@@ -188,6 +222,21 @@ export default function TermFormPage({ termKey, initialYear, initialStage }: Ter
                             disabled={isEdit}
                             hint={lockedHint}
                         />
+                        {askCampus && (
+                            <SelectField
+                                label="Plantel"
+                                value={formData.campus_id}
+                                options={campusOptions}
+                                onChange={text("campus_id")}
+                                placeholder="General (todos los planteles)"
+                                disabled={isEdit || !formData.academic_stage_id}
+                                hint={
+                                    isEdit
+                                        ? lockedHint
+                                        : "General: lo toman los planteles sin periodos propios del nivel y ciclo."
+                                }
+                            />
+                        )}
                         <SelectField
                             label="Programa"
                             value={formData.academic_program_id}

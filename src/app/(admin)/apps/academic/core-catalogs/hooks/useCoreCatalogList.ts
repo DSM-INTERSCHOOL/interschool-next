@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { CoreCatalogRow, deleteCoreCatalogRow, getCoreCatalogRows } from "@/services/coreCatalog.service";
 
+import { forgetCampuses } from "../../hooks/useCampuses";
 import { CoreCatalogConfig } from "../config";
 import { CoreOptions } from "./useCoreCatalogOptions";
 
@@ -26,8 +27,19 @@ export const cellText = (
     return options[source].find((option) => option.value === String(value))?.label ?? String(value);
 };
 
-// Core returns the whole catalog: search and pagination happen here.
-export const useCoreCatalogList = (config: CoreCatalogConfig, options: CoreOptions) => {
+const normalize = (text: string) =>
+    text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+
+// Core returns the whole catalog: search and pagination happen here, on the
+// rows `keep` leaves (the list's filters).
+export const useCoreCatalogList = (
+    config: CoreCatalogConfig,
+    options: CoreOptions,
+    keep?: (row: CoreCatalogRow) => boolean,
+) => {
     const [rows, setRows] = useState<CoreCatalogRow[]>([]);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(25);
@@ -51,16 +63,18 @@ export const useCoreCatalogList = (config: CoreCatalogConfig, options: CoreOptio
         load();
     }, [load]);
 
-    // Searches every column, parents by their label.
+    // Searches every column, parents by their label, accents aside; not the
+    // campuses: their keys ("1", "2") would match every grade "1".
+    const kept = useMemo(() => (keep ? rows.filter(keep) : rows), [rows, keep]);
     const filtered = useMemo(() => {
-        const term = search.trim().toLowerCase();
-        if (!term) return rows;
-        return rows.filter((row) =>
-            config.columns.some((column) =>
-                cellText(row, column.field, column.source, options).toLowerCase().includes(term),
-            ),
+        const term = normalize(search.trim());
+        if (!term) return kept;
+        return kept.filter((row) =>
+            config.columns
+                .filter((column) => column.source !== "campuses")
+                .some((column) => normalize(cellText(row, column.field, column.source, options)).includes(term)),
         );
-    }, [rows, search, config.columns, options]);
+    }, [kept, search, config.columns, options]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
     const currentPage = Math.min(page, totalPages);
@@ -78,6 +92,7 @@ export const useCoreCatalogList = (config: CoreCatalogConfig, options: CoreOptio
 
     const removeItem = async (id: number) => {
         await deleteCoreCatalogRow(config.key, id);
+        if (config.key === "campuses") forgetCampuses();
         await load();
     };
 

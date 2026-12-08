@@ -5,15 +5,27 @@ import { useEffect, useState } from "react";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 import { CoreStudentResult, GroupStudent } from "@/interfaces/IEnrollment";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { getOrgConfig } from "@/lib/orgConfig";
+import {
+    GroupChangePreview,
+    GroupChangeResult,
+    applyGroupChange,
+    getStudentCourseSummary,
+    previewGroupChange,
+} from "@/services/enrollment.service";
 
-import { ConfirmModal } from "../components/ConfirmModal";
+import { CourseDropModal, DroppedCourse } from "../components/CourseDropModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { useAcademicYearOptions, useCoreGroups } from "../hooks/useCoreGroups";
-import { studentFullName } from "../lib/enrollmentSync";
+import { ensureCoursePerson, studentFullName } from "../lib/enrollmentSync";
 import { GroupEnrollmentDetails } from "../student-enrollments/components/GroupEnrollmentDetails";
 import { StudentSearchField } from "../student-enrollments/components/StudentSearchField";
+import { GroupChangeChoice, GroupChangeModal } from "./components/GroupChangeModal";
+import { GroupCoursesModal, GroupCoursesPlacement } from "./components/GroupCoursesModal";
 import { GroupEnrollmentForm } from "./components/GroupEnrollmentForm";
 import { usePlacementCatalog } from "./hooks/usePlacementCatalog";
+import { PlacementInput } from "./hooks/useStudentGroupEnrollments";
 import { useStudentGroupEnrollments } from "./hooks/useStudentGroupEnrollments";
 
 interface GroupEnrollmentsPageProps {
@@ -23,13 +35,54 @@ interface GroupEnrollmentsPageProps {
 // The form is closed, open for a new enrollment, or open on an existing one.
 type Editing = null | { current: GroupStudent | null };
 
+// A change of group waiting for the user to confirm what happens to the
+// courses of the old one.
+interface PendingChange {
+    input: PlacementInput;
+    current: GroupStudent;
+    oldGroup: string;
+    placement: GroupCoursesPlacement | null; // null: left without a group
+    preview: GroupChangePreview;
+}
+
+// A drop of a group enrollment, with the courses of its group the student leaves.
+interface PendingDrop {
+    row: GroupStudent;
+    courses: DroppedCourse[];
+}
+
 const isPartial = (row: GroupStudent) => row.program_year_id == null || row.academic_group_id == null;
+
+const coursePerson = (student: CoreStudentResult) => ({
+    person_internal_id: student.person_internal_id,
+    person_id: student.id,
+    legacy_person_id: student.legacy_person_id,
+    given_name: student.given_name,
+    paternal_name: student.paternal_name,
+    maternal_name: student.maternal_name,
+});
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+// What a change of group or a drop did to the student's courses.
+const coursesResult = (result: GroupChangeResult) =>
+    [
+        result.moved > 0 && `${plural(result.moved, "calificación trasladada", "calificaciones trasladadas")}`,
+        result.deleted > 0 && `${plural(result.deleted, "calificación eliminada", "calificaciones eliminadas")}`,
+        result.dropped > 0 && `baja en ${plural(result.dropped, "materia", "materias")}`,
+        result.enrolled > 0 && `${plural(result.enrolled, "inscripción a materia", "inscripciones a materias")}`,
+    ]
+        .filter(Boolean)
+        .join(" · ");
 
 // Group enrollment (core) of a student in an academic year: pick the year,
 // then the student, then their placement (stage, program, modality, grade,
 // group). Grade and group are optional: a partial enrollment can be
-// completed later. Enrollment in courses is done in the grupo-materia and
-// per-student screens.
+// completed later. Saving one with a group asks to enroll the student in the
+// group's subjects too (GroupCoursesModal); other courses are enrolled in the
+// grupo-materia and per-student screens. Changing the group, or dropping the
+// enrollment, takes the student out of the old group's subjects (asking
+// what happens to their grades).
 export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPageProps) {
     const { years, error: yearsError } = useAcademicYearOptions();
     const coreGroups = useCoreGroups();
@@ -37,7 +90,14 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
     const [yearValue, setYearValue] = useState(initial.year ?? "");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [editing, setEditing] = useState<Editing>(null);
-    const [pendingDrop, setPendingDrop] = useState<GroupStudent | null>(null);
+    const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+    const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
+    // the student's courses being read or changed (course-graph), and its error
+    const [working, setWorking] = useState(false);
+    const [coursesError, setCoursesError] = useState<string | null>(null);
+    // the group just saved, whose subjects are offered; then what was done
+    const [groupCourses, setGroupCourses] = useState<GroupCoursesPlacement | null>(null);
+    const [coursesMessage, setCoursesMessage] = useState<string | null>(null);
 
     // Default to the most recent academic year.
     useEffect(() => {
@@ -48,7 +108,161 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
     const { rows, loading, error, busy, actionError, message, save, drop } = useStudentGroupEnrollments(year, student);
 
     // A new year or student closes the form.
-    useEffect(() => setEditing(null), [yearValue, student]);
+    useEffect(() => {
+        setEditing(null);
+        setCoursesMessage(null);
+        setCoursesError(null);
+    }, [yearValue, student]);
+
+    // The placement saved, by the keys course-graph uses (null: no group).
+    const coursesPlacement = (input: PlacementInput): GroupCoursesPlacement | null => {
+        const group = coreGroups.allGroups.find((item) => item.id === input.groupId);
+        const stage = catalog.stages.find((item) => item.id === input.stageId);
+        if (!group || !stage) return null;
+        const programYear = catalog.programYears.find((item) => item.id === input.programYearId);
+        return {
+            yearKey: yearValue,
+            stageKey: stage.academic_stage_key,
+            groupKey: group.academic_group_key,
+            programKey: input.programId != null ? (coreGroups.programKeys.get(input.programId) ?? null) : null,
+            modalityKey: input.modalityId != null ? (coreGroups.modalityKeys.get(input.modalityId) ?? null) : null,
+            programYearKey: programYear?.program_year_key ?? null,
+        };
+    };
+
+    // Saves the placement. When an enrollment with a group changes to another
+    // group (or to none) and the student has courses of the old one, it asks
+    // first what happens to them (GroupChangeModal); otherwise it offers the
+    // new group's subjects (GroupCoursesModal).
+    const handleSave = async (input: PlacementInput, current: GroupStudent | null) => {
+        setCoursesMessage(null);
+        setCoursesError(null);
+        const placement = coursesPlacement(input);
+        const oldGroup = current?.academic_group_key ?? null;
+        if (student && current && oldGroup && placement?.groupKey !== oldGroup) {
+            const { schoolId } = getOrgConfig();
+            const personId = student.person_internal_id;
+            setWorking(true);
+            try {
+                const preview: GroupChangePreview = placement
+                    ? await previewGroupChange({
+                          schoolId,
+                          personId,
+                          academicYearId: yearValue,
+                          oldGroupId: oldGroup,
+                          newPlacement: {
+                              academic_stage_id: placement.stageKey,
+                              academic_program_id: placement.programKey,
+                              academic_modality_id: placement.modalityKey,
+                              program_year_id: placement.programYearKey,
+                              group_id: placement.groupKey,
+                          },
+                      })
+                    : {
+                          old_courses: (
+                              await getStudentCourseSummary({
+                                  schoolId,
+                                  personId,
+                                  academicYearId: yearValue,
+                                  groupId: oldGroup,
+                              })
+                          )
+                              .filter((course) => course.subject_type !== "BLOQUE")
+                              .map((course) => ({ ...course, equivalent: null })),
+                          new_courses: [],
+                      };
+                if (preview.old_courses.length > 0) {
+                    setPendingChange({ input, current, oldGroup, placement, preview });
+                    return;
+                }
+            } catch (err) {
+                setCoursesError(getApiErrorMessage(err, "No se pudieron leer las materias del alumno"));
+                return;
+            } finally {
+                setWorking(false);
+            }
+        }
+        if (!(await save(input, current))) return;
+        setEditing(null);
+        setGroupCourses(placement);
+    };
+
+    // The change of group confirmed: the placement is saved, then the old
+    // group's courses are moved or dropped and the new one's enrolled in.
+    const confirmChange = async (choice: GroupChangeChoice) => {
+        if (!pendingChange || !student) return;
+        const { input, current } = pendingChange;
+        setWorking(true);
+        try {
+            if (!(await save(input, current))) {
+                setPendingChange(null);
+                return;
+            }
+            setEditing(null);
+            await ensureCoursePerson(coursePerson(student));
+            const result = await applyGroupChange({
+                schoolId: getOrgConfig().schoolId,
+                personId: student.person_internal_id,
+                ...choice,
+            });
+            setCoursesMessage(coursesResult(result) || null);
+        } catch (err) {
+            setCoursesError(
+                getApiErrorMessage(err, "Se guardó la inscripción, pero no se pudieron cambiar sus materias"),
+            );
+        } finally {
+            setWorking(false);
+            setPendingChange(null);
+        }
+    };
+
+    // "Dar de baja": the group's courses the student leaves, with their grades.
+    const askDrop = async (row: GroupStudent) => {
+        setCoursesMessage(null);
+        setCoursesError(null);
+        if (!student || !row.academic_group_key) return setPendingDrop({ row, courses: [] });
+        setWorking(true);
+        try {
+            const courses = await getStudentCourseSummary({
+                schoolId: getOrgConfig().schoolId,
+                personId: student.person_internal_id,
+                academicYearId: yearValue,
+                groupId: row.academic_group_key,
+            });
+            setPendingDrop({
+                row,
+                courses: courses
+                    .filter((course) => course.subject_type !== "BLOQUE")
+                    .map((course) => ({ ...course, key: course.course_id, detail: course.subject_id })),
+            });
+        } catch (err) {
+            setCoursesError(getApiErrorMessage(err, "No se pudieron leer las materias del alumno"));
+        } finally {
+            setWorking(false);
+        }
+    };
+
+    const confirmDrop = async () => {
+        if (!pendingDrop || !student) return;
+        const { row, courses } = pendingDrop;
+        setWorking(true);
+        try {
+            if (!(await drop(row)) || courses.length === 0) return;
+            const result = await applyGroupChange({
+                schoolId: getOrgConfig().schoolId,
+                personId: student.person_internal_id,
+                moves: [],
+                drops: courses.map((course) => course.key),
+                enroll: [],
+            });
+            setCoursesMessage(coursesResult(result) || null);
+        } catch (err) {
+            setCoursesError(getApiErrorMessage(err, "Se dio de baja la inscripción, pero no sus materias"));
+        } finally {
+            setWorking(false);
+            setPendingDrop(null);
+        }
+    };
 
     const ready = !!year && !!student;
     const catalogsLoading = catalog.loading || coreGroups.loading;
@@ -100,6 +314,7 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
 
                             <ErrorAlert message={error} />
                             <ErrorAlert message={actionError} />
+                            <ErrorAlert message={coursesError} />
                             {busy && (
                                 <div className="alert alert-info mb-4">
                                     <span className="loading loading-spinner loading-sm"></span>
@@ -109,7 +324,10 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
                             {message && !busy && (
                                 <div className="alert alert-success mb-4">
                                     <span className="iconify lucide--check-circle size-6"></span>
-                                    <div>{message}</div>
+                                    <div>
+                                        {message}
+                                        {coursesMessage && <div>{coursesMessage}</div>}
+                                    </div>
                                 </div>
                             )}
 
@@ -146,8 +364,8 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
                                                     </button>
                                                     <button
                                                         className="btn btn-ghost btn-xs text-error"
-                                                        onClick={() => setPendingDrop(row)}
-                                                        disabled={!!busy || !!editing}>
+                                                        onClick={() => askDrop(row)}
+                                                        disabled={!!busy || !!editing || working}>
                                                         <span className="iconify lucide--user-minus size-4"></span>
                                                         Dar de baja
                                                     </button>
@@ -170,37 +388,57 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
                         yearId={year.id}
                         current={editing.current}
                         existing={rows}
-                        saving={!!busy}
+                        saving={!!busy || working}
                         onCancel={() => setEditing(null)}
-                        onSave={async (input) => {
-                            if (await save(input, editing.current)) setEditing(null);
-                        }}
+                        onSave={(input) => handleSave(input, editing.current)}
                     />
                 )}
             </div>
 
-            <ConfirmModal
+            {student && groupCourses && (
+                <GroupCoursesModal
+                    student={student}
+                    placement={groupCourses}
+                    onClose={(done) => {
+                        setGroupCourses(null);
+                        setCoursesMessage(done);
+                    }}
+                />
+            )}
+
+            {student && pendingChange && (
+                <GroupChangeModal
+                    studentName={studentFullName(student)}
+                    oldGroup={pendingChange.oldGroup}
+                    newGroup={pendingChange.placement?.groupKey ?? "sin grupo"}
+                    preview={pendingChange.preview}
+                    saving={working}
+                    onCancel={() => setPendingChange(null)}
+                    onConfirm={confirmChange}
+                />
+            )}
+
+            <CourseDropModal
                 isOpen={!!pendingDrop}
                 title="Dar de baja"
                 confirmLabel="Dar de baja"
-                message={
+                intro={
                     <>
                         ¿Dar de baja la inscripción de <strong>{student ? studentFullName(student) : ""}</strong> en{" "}
                         <strong>
-                            {pendingDrop?.academic_stage_description ?? pendingDrop?.academic_stage_key}
-                            {pendingDrop?.academic_group_key ? ` (${pendingDrop.academic_group_key})` : ""}
+                            {pendingDrop?.row.academic_stage_description ?? pendingDrop?.row.academic_stage_key}
+                            {pendingDrop?.row.academic_group_key ? ` (${pendingDrop.row.academic_group_key})` : ""}
                         </strong>{" "}
-                        en el ciclo {yearValue}? Se elimina en el sistema central. Sus inscripciones a materias no
-                        cambian.
+                        en el ciclo {yearValue}?{" "}
+                        {pendingDrop?.courses.length
+                            ? "También se da de baja de las materias del grupo; sus calificaciones se eliminan y no aparecerán en actas ni boletas:"
+                            : "No tiene materias del grupo inscritas."}
                     </>
                 }
-                loading={!!busy}
-                onClose={() => setPendingDrop(null)}
-                onConfirm={async () => {
-                    const row = pendingDrop;
-                    setPendingDrop(null);
-                    if (row) await drop(row);
-                }}
+                courses={pendingDrop?.courses ?? []}
+                saving={!!busy || working}
+                onCancel={() => setPendingDrop(null)}
+                onConfirm={confirmDrop}
             />
         </>
     );

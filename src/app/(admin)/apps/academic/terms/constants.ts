@@ -67,6 +67,7 @@ export const termKeyOf = (term: TermRead): TermKey => ({
     academicYearId: term.academic_year_id,
     academicStageId: term.academic_stage_id,
     termId: term.term_id,
+    campusId: term.campus_id || null,
 });
 
 const query = (params: Record<string, string | undefined>) => {
@@ -78,10 +79,16 @@ const query = (params: Record<string, string | undefined>) => {
 
 export const termsListPath = (year?: string, stage?: string) => `${TERMS_PATH}${query({ year, stage })}`;
 
-export const termCreatePath = (year?: string, stage?: string) => `${TERMS_PATH}/create${query({ year, stage })}`;
+export const termCreatePath = (year?: string, stage?: string, campus?: string) =>
+    `${TERMS_PATH}/create${query({ year, stage, campus })}`;
 
-export const termEditPath = ({ academicYearId, academicStageId, termId }: TermKey) =>
-    `${TERMS_PATH}/${encodeURIComponent(termId)}${query({ year: academicYearId, stage: academicStageId })}`;
+// (?campus=: a campus's own term; none, the general one)
+export const termEditPath = ({ academicYearId, academicStageId, termId, campusId }: TermKey) =>
+    `${TERMS_PATH}/${encodeURIComponent(termId)}${query({
+        year: academicYearId,
+        stage: academicStageId,
+        campus: campusId ?? undefined,
+    })}`;
 
 // The API stores "YYYY-MM-DD HH:MM:SS"; <input type="datetime-local"> uses
 // "YYYY-MM-DDTHH:MM".

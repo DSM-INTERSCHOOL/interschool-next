@@ -9,6 +9,7 @@ import { getStageTeachers } from "@/services/term.service";
 
 import { CampusField } from "../../../components/CampusField";
 import { SelectField } from "../../../components/FormFields";
+import { GroupNarrowingFields } from "../../../components/GroupNarrowingFields";
 import { useAcademicOptions } from "../../../hooks/useAcademicOptions";
 import { useCampusSelection } from "../../../hooks/useCampuses";
 import { useAcademicYearOptions, useCoreGroups, useGroupNarrowing } from "../../../hooks/useCoreGroups";
@@ -76,13 +77,15 @@ interface Props {
     value: ReportFilterState;
     onChange: (value: ReportFilterState) => void;
     core: ReturnType<typeof useCoreGroups>;
+    // the teacher filter (not in a concentrado: every subject of the group)
+    withTeacher?: boolean;
 }
 
-export function ReportFilterBar({ value, onChange, core }: Props) {
+export function ReportFilterBar({ value, onChange, core, withTeacher = true }: Props) {
     const { years } = useAcademicYearOptions();
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
         core,
         value.stageKey,
         value,
@@ -90,13 +93,15 @@ export function ReportFilterBar({ value, onChange, core }: Props) {
     );
     const [teachers, setTeachers] = useState<StageTeacher[]>([]);
 
-    // the campus: the one chosen (or the single one)
+    // the campus: the one chosen (or the single one); when the stage says
+    // it, the stage's (and the filters below it stay)
+    const campusId = campus.byStage ? campus.campusOfStage(value.stageKey) : campus.filter;
     useEffect(() => {
-        if (value.campusId === campus.filter) return;
-        const updated = { ...value, campusId: campus.filter };
-        for (const dependent of DEPENDENTS.campusId) updated[dependent] = "";
+        if (value.campusId === campusId) return;
+        const updated = { ...value, campusId };
+        if (!campus.byStage) for (const dependent of DEPENDENTS.campusId) updated[dependent] = "";
         onChange(updated);
-    }, [campus.filter, value, onChange]);
+    }, [campusId, campus.byStage, value, onChange]);
 
     // the default year: the latest
     useEffect(() => {
@@ -146,33 +151,15 @@ export function ReportFilterBar({ value, onChange, core }: Props) {
                 onChange={(next) => set("stageKey", next)}
                 placeholder="Todos"
             />
-            {programs.length > 1 && (
-                <SelectField
-                    label="Programa"
-                    value={value.programId}
-                    options={programs}
-                    onChange={(next) => set("programId", next)}
-                    placeholder="Todos"
-                />
-            )}
-            {modalities.length > 1 && (
-                <SelectField
-                    label="Modalidad"
-                    value={value.modalityId}
-                    options={modalities}
-                    onChange={(next) => set("modalityId", next)}
-                    placeholder="Todas"
-                />
-            )}
-            {programYears.length > 1 && (
-                <SelectField
-                    label="Grado"
-                    value={value.programYearKey}
-                    options={programYears}
-                    onChange={(next) => set("programYearKey", next)}
-                    placeholder="Todos"
-                />
-            )}
+            <GroupNarrowingFields
+                values={value}
+                programs={programs}
+                modalities={modalities}
+                programYears={programYears}
+                onChange={set}
+                fromCatalog={fromCatalog}
+                gradeAsk={gradeAsk}
+            />
             <SelectField
                 label="Grupo"
                 value={value.groupKey}
@@ -182,15 +169,17 @@ export function ReportFilterBar({ value, onChange, core }: Props) {
                 disabled={!value.stageKey}
                 hint={!value.stageKey ? "Elige el nivel para filtrar por grupo." : undefined}
             />
-            <SelectField
-                label="Profesor"
-                value={value.teacherId}
-                options={teacherOptions}
-                onChange={(next) => set("teacherId", next)}
-                placeholder="Todos"
-                disabled={!value.stageKey}
-            />
-            {value.teacherId && (
+            {withTeacher && (
+                <SelectField
+                    label="Profesor"
+                    value={value.teacherId}
+                    options={teacherOptions}
+                    onChange={(next) => set("teacherId", next)}
+                    placeholder="Todos"
+                    disabled={!value.stageKey}
+                />
+            )}
+            {withTeacher && value.teacherId && (
                 <SelectField
                     label="Como"
                     value={value.teacherRole}

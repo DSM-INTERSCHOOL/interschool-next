@@ -11,8 +11,9 @@ import { deleteAcademicGroup } from "@/services/academic-group.service";
 
 import { CampusField } from "../components/CampusField";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { ErrorAlert, SelectField } from "../components/FormFields";
+import { ErrorAlert } from "../components/FormFields";
 import { GroupNarrowingFields } from "../components/GroupNarrowingFields";
+import { ToolbarSelect } from "../components/ToolbarSelect";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useCampusSelection } from "../hooks/useCampuses";
 import {
@@ -46,7 +47,7 @@ export default function GroupsListPage() {
     const [actionError, setActionError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
@@ -105,7 +106,29 @@ export default function GroupsListPage() {
             <div className="mt-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
-                        <div className="mb-4 flex justify-end gap-2">
+                        {/* the search with "new" above; the filters on the next row */}
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
+                            <label className="input input-sm flex w-full items-center gap-2 sm:w-96">
+                                <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
+                                <input
+                                    type="text"
+                                    placeholder="Buscar por clave o etiqueta"
+                                    className="grow"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                                />
+                                {search && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearch("")}
+                                        className="text-base-content/50 hover:text-base-content flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                                        title="Cancelar búsqueda"
+                                        aria-label="Cancelar búsqueda">
+                                        <span className="iconify lucide--x size-3.5"></span>
+                                    </button>
+                                )}
+                            </label>
                             <button
                                 className="btn btn-primary"
                                 onClick={() => {
@@ -116,9 +139,9 @@ export default function GroupsListPage() {
                                 Nuevo grupo
                             </button>
                         </div>
-                        <div className="mb-2 grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
-                            <CampusField campus={campus} onChange={() => changeStage("")} />
-                            <SelectField
+                        <div className="mb-4 flex flex-wrap items-end gap-2">
+                            <CampusField campus={campus} compact onChange={() => changeStage("")} />
+                            <ToolbarSelect
                                 label="Nivel"
                                 value={stageKey}
                                 options={stages}
@@ -132,24 +155,11 @@ export default function GroupsListPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
+                                    fromCatalog={fromCatalog}
+                                    gradeAsk={gradeAsk}
+                                    compact
                                 />
                             )}
-                            <div className="form-control md:col-start-3 xl:col-start-5">
-                                <label className="label">
-                                    <span className="label-text">Buscar</span>
-                                </label>
-                                <label className="input flex w-full items-center gap-2">
-                                    <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
-                                    <input
-                                        type="text"
-                                        placeholder="Clave o etiqueta"
-                                        className="grow"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-                                    />
-                                </label>
-                            </div>
                         </div>
 
                         <ErrorAlert message={coreGroups.error} />

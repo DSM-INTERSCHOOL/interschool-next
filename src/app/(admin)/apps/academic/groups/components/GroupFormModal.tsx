@@ -12,6 +12,7 @@ import { getProgramYears } from "@/services/program-year.service";
 
 import { ErrorAlert, FieldShell, SelectField, TextField } from "../../components/FormFields";
 import { useCampuses } from "../../hooks/useCampuses";
+import { gradeAsks, gradeLabel, isGradeOf } from "../../lib/grades";
 
 const SHIFT_OPTIONS = [
     { value: SchoolShift.MATUTINO, label: "Matutino" },
@@ -37,11 +38,17 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
     const [key, setKey] = useState("");
     const [label, setLabel] = useState("");
     const [stageId, setStageId] = useState("");
+    // program and modality only narrow the grades (the group keeps its grade)
+    const [programId, setProgramId] = useState("");
+    const [modalityId, setModalityId] = useState("");
     const [programYearId, setProgramYearId] = useState("");
     const [shift, setShift] = useState("");
-    // its campuses (planteles): at least one (asked only with several)
+    // its campus (plantel): exactly one (asked only with several). Its key
+    // is of that campus only; its students take that campus's terms.
     const { options: campusOptions } = useCampuses();
-    const [campusIds, setCampusIds] = useState<string[]>([]);
+    const [campusId, setCampusId] = useState("");
+    // an older group tied to several campuses: one is to be chosen
+    const [manyCampuses, setManyCampuses] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -62,9 +69,19 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         setStageId(group?.academic_stage_id != null ? String(group.academic_stage_id) : "");
         setProgramYearId(group?.program_year_id != null ? String(group.program_year_id) : "");
         setShift(group?.school_shift ?? "");
-        setCampusIds((group?.campus_ids ?? []).map(String));
+        const ids = (group?.campus_ids ?? []).map(String);
+        setCampusId(ids.length === 1 ? ids[0] : "");
+        setManyCampuses(ids.length > 1);
         setError(null);
     }, [isOpen, group]);
+
+    // The program and modality of its grade (once the grades are read).
+    useEffect(() => {
+        if (!isOpen) return;
+        const year = programYears.find((item) => item.id === group?.program_year_id);
+        setProgramId(year?.academic_program_id != null ? String(year.academic_program_id) : "");
+        setModalityId(year?.academic_modality_id != null ? String(year.academic_modality_id) : "");
+    }, [isOpen, group, programYears]);
 
     const stageOptions = useMemo(
         () =>
@@ -72,21 +89,51 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         [stages],
     );
 
-    // Grades of the selected stage, labelled with their program and modality.
+    // The stage's programs and the program's modalities that have grades;
+    // the grades, of exactly what is chosen (see isGradeOf).
+    const stageYears = useMemo(
+        () => programYears.filter((year) => String(year.academic_stage_id) === stageId),
+        [programYears, stageId],
+    );
+    const programOptions = useMemo(
+        () =>
+            [...new Set(stageYears.map((year) => year.academic_program_id).filter((id): id is number => id != null))]
+                .map((id) => ({ value: String(id), label: programNames.get(id) ?? String(id) }))
+                .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true })),
+        [stageYears, programNames],
+    );
+    const modalityOptions = useMemo(
+        () =>
+            programId
+                ? [
+                      ...new Set(
+                          stageYears
+                              .filter((year) => String(year.academic_program_id) === programId)
+                              .map((year) => year.academic_modality_id)
+                              .filter((id): id is number => id != null),
+                      ),
+                  ]
+                      .map((id) => ({ value: String(id), label: modalityNames.get(id) ?? String(id) }))
+                      .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }))
+                : [],
+        [stageYears, programId, modalityNames],
+    );
     const programYearOptions = useMemo(
         () =>
-            programYears
-                .filter((year) => String(year.academic_stage_id) === stageId)
-                .map((year) => {
-                    const parts = [
-                        programNames.get(year.academic_program_id),
-                        year.academic_modality_id != null ? modalityNames.get(year.academic_modality_id) : null,
-                        year.description || year.program_year_key,
-                    ].filter(Boolean);
-                    return { value: String(year.id), label: parts.join(" · ") };
-                })
-                .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true })),
-        [programYears, stageId, programNames, modalityNames],
+            stageYears
+                .filter((year) =>
+                    isGradeOf(year, programId ? Number(programId) : null, modalityId ? Number(modalityId) : null),
+                )
+                .sort((a, b) => a.program_year_key.localeCompare(b.program_year_key, "es", { numeric: true }))
+                .map((year) => ({ value: String(year.id), label: gradeLabel(year) })),
+        [stageYears, programId, modalityId],
+    );
+    // no grades for what is chosen: the next choice first
+    const gradeAsk = gradeAsks(
+        !!stageId,
+        programYearOptions.length,
+        { chosen: !!programId, options: programOptions.length },
+        { chosen: !!modalityId, options: modalityOptions.length },
     );
 
     // Only the campuses of its stage and grade (a group is where they are);
@@ -99,20 +146,33 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         );
     }, [campusOptions, stages, programYears, stageId, programYearId]);
 
-    // The stage or grade changed: the chosen campuses outside them go (and if
+    // The stage or grade changed: a chosen campus outside them goes (and if
     // only one is left to choose, it's that one).
     useEffect(() => {
         if (campusOptions.length <= 1) return;
-        setCampusIds((prev) => {
+        setCampusId((prev) => {
             const offered = offeredCampuses.map((campus) => campus.value);
-            let kept = prev.filter((id) => offered.includes(id));
-            if (kept.length === 0 && offered.length === 1) kept = offered;
-            return kept.join(",") === prev.join(",") ? prev : kept;
+            if (offered.includes(prev)) return prev;
+            return offered.length === 1 ? offered[0] : "";
         });
     }, [campusOptions.length, offeredCampuses]);
 
     const changeStage = (value: string) => {
         setStageId(value);
+        // a stage whose grades are all of a single program: that one
+        const years = programYears.filter((year) => String(year.academic_stage_id) === value);
+        const ids = new Set<number | null>(years.map((year) => year.academic_program_id ?? null));
+        setProgramId(ids.size === 1 && !ids.has(null) ? String([...ids][0]) : "");
+        setModalityId("");
+        setProgramYearId("");
+    };
+    const changeProgram = (value: string) => {
+        setProgramId(value);
+        setModalityId("");
+        setProgramYearId("");
+    };
+    const changeModality = (value: string) => {
+        setModalityId(value);
         setProgramYearId("");
     };
 
@@ -120,14 +180,14 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
         const trimmedKey = key.trim().toUpperCase();
         if (!isEdit && !trimmedKey) return setError("La clave es obligatoria");
         if (!stageId) return setError("El nivel es obligatorio");
-        if (campusOptions.length > 1 && campusIds.length === 0) return setError("Elige al menos un plantel");
+        if (campusOptions.length > 1 && !campusId) return setError("Elige el plantel del grupo");
         const payload = {
             label: label.trim() || null,
             school_shift: shift || null,
             academic_stage_id: Number(stageId),
             program_year_id: programYearId ? Number(programYearId) : null,
             // (with a single campus, core ties it to that one)
-            ...(campusOptions.length > 1 ? { campus_ids: campusIds.map(Number) } : {}),
+            ...(campusOptions.length > 1 ? { campus_ids: [Number(campusId)] } : {}),
         };
         try {
             setSaving(true);
@@ -183,15 +243,36 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
                         onChange={changeStage}
                         placeholder={stages.length ? "Selecciona un nivel" : "Cargando niveles..."}
                     />
-                    <SelectField
-                        label="Grado"
-                        value={programYearId}
-                        options={programYearOptions}
-                        onChange={setProgramYearId}
-                        placeholder={stageId ? "Sin grado" : "Selecciona primero el nivel"}
-                        disabled={!stageId}
-                        hint="Programa · modalidad · grado. El programa del grupo es el del grado."
-                    />
+                    {programOptions.length > 0 && (
+                        <SelectField
+                            label="Programa"
+                            value={programId}
+                            options={programOptions}
+                            onChange={changeProgram}
+                            placeholder="Sin programa"
+                        />
+                    )}
+                    {modalityOptions.length > 0 && (
+                        <SelectField
+                            label="Modalidad"
+                            value={modalityId}
+                            options={modalityOptions}
+                            onChange={changeModality}
+                            placeholder="Sin modalidad"
+                        />
+                    )}
+                    {/* only when the stage has grades */}
+                    {(!stageId || programYearOptions.length > 0 || !!gradeAsk) && (
+                        <SelectField
+                            label="Grado"
+                            value={programYearId}
+                            options={programYearOptions}
+                            onChange={setProgramYearId}
+                            placeholder={stageId ? (gradeAsk ?? "Sin grado") : "Selecciona primero el nivel"}
+                            disabled={!stageId || !!gradeAsk}
+                            hint="El programa y la modalidad del grupo son los de su grado."
+                        />
+                    )}
                     <SelectField
                         label="Turno"
                         value={shift}
@@ -199,32 +280,36 @@ export function GroupFormModal({ isOpen, group, programNames, modalityNames, onC
                         onChange={setShift}
                         placeholder="Sin turno"
                     />
-                    {campusOptions.length > 1 && (
+                    {/* not asked when its stage and grade leave a single campus:
+                        it's that one (set above, and saved all the same) */}
+                    {campusOptions.length > 1 && !(stageId && offeredCampuses.length === 1) && (
                         <FieldShell
-                            label="Planteles *"
+                            label="Plantel *"
                             className="md:col-span-2"
-                            hint="Los planteles donde está el grupo; puede estar en varios.">
+                            hint={
+                                manyCampuses
+                                    ? "El grupo estaba en varios planteles: elige el suyo (un grupo es de un solo plantel)."
+                                    : "Un grupo es de un solo plantel; su clave no puede usarse en otro."
+                            }>
                             <div className="flex flex-wrap gap-x-6 gap-y-2 py-2">
-                                {offeredCampuses.length === 0 && (
+                                {!stageId && (
+                                    <span className="text-base-content/60 text-sm">Primero elige el nivel.</span>
+                                )}
+                                {stageId && offeredCampuses.length === 0 && (
                                     <span className="text-base-content/60 text-sm">
                                         El nivel y el grado elegidos no comparten ningún plantel.
                                     </span>
                                 )}
-                                {offeredCampuses.map((campus) => (
+                                {(stageId ? offeredCampuses : []).map((campus) => (
                                     <label
                                         key={campus.value}
                                         className="label cursor-pointer justify-start gap-2 text-sm">
                                         <input
-                                            type="checkbox"
-                                            className="checkbox checkbox-sm"
-                                            checked={campusIds.includes(campus.value)}
-                                            onChange={() =>
-                                                setCampusIds((prev) =>
-                                                    prev.includes(campus.value)
-                                                        ? prev.filter((id) => id !== campus.value)
-                                                        : [...prev, campus.value],
-                                                )
-                                            }
+                                            type="radio"
+                                            name="group-campus"
+                                            className="radio radio-sm"
+                                            checked={campusId === campus.value}
+                                            onChange={() => setCampusId(campus.value)}
                                         />
                                         {campus.label}
                                     </label>

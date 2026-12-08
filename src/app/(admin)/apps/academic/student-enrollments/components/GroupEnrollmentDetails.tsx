@@ -74,9 +74,7 @@ export function GroupEnrollmentDetails({
             </Item>
             <Item label="Fecha de inscripción">{formatDate(enrollment.enrollment_date)}</Item>
             {enrollment.curriculum_id && <Item label="Plan de estudios">{enrollment.curriculum_id}</Item>}
-            {showContact && (
-                <Item label="Matrícula">{enrollment.legacy_person_id || enrollment.person_internal_id}</Item>
-            )}
+            {showContact && <Item label="Folio">{enrollment.person_internal_id}</Item>}
             {showContact && enrollment.email && <Item label="Correo">{enrollment.email}</Item>}
         </dl>
     );

@@ -5,6 +5,7 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 import { SelectField } from "../components/FormFields";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { PropagationModal } from "./components/PropagationModal";
 import { CATALOG_SUBJECT_TYPE_OPTIONS } from "./constants";
 import { SubjectFormData, useSubjectForm } from "./hooks";
 
@@ -13,7 +14,18 @@ interface SubjectFormPageProps {
 }
 
 export default function SubjectFormPage({ subjectId }: SubjectFormPageProps) {
-    const { formData, updateFormField, loading, saveLoading, error, saveError, handleSave } = useSubjectForm(subjectId);
+    const {
+        formData,
+        updateFormField,
+        loading,
+        saveLoading,
+        error,
+        saveError,
+        handleSave,
+        propagation,
+        confirmPropagation,
+        cancelPropagation,
+    } = useSubjectForm(subjectId);
     const { stages, academies, categories, departments, faculties, loading: optionsLoading } = useAcademicOptions();
     const isEdit = !!subjectId;
 
@@ -159,6 +171,12 @@ export default function SubjectFormPage({ subjectId }: SubjectFormPageProps) {
                     </button>
                 </div>
             </div>
+            <PropagationModal
+                choice={propagation}
+                saving={saveLoading}
+                onCancel={cancelPropagation}
+                onSave={confirmPropagation}
+            />
         </div>
     );
 }

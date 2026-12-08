@@ -1,4 +1,13 @@
-import { AcademicDataset, DatasetInfo, DatasetQuery, ReportFormat, ReportOutput } from "@/interfaces/IAcademicReport";
+import {
+    AcademicDataset,
+    ConcentrateDataset,
+    DatasetInfo,
+    DatasetQuery,
+    ReportFormat,
+    ReportFormatInput,
+    ReportFormatRead,
+    ReportOutput,
+} from "@/interfaces/IAcademicReport";
 import { getOrgConfig } from "@/lib/orgConfig";
 
 import api from "./api";
@@ -28,6 +37,48 @@ export const getDatasetInfo = async (name = "academic.grades"): Promise<DatasetI
     return response.data.find((dataset) => dataset.name === name) ?? null;
 };
 
+// ---- The formats' catalog (reports.report_format): the school's own and
+// the global ones (of every school; one of its own with the same code
+// replaces it in the school).
+
+// Every format of the module (any status), the school's and the active global ones.
+export const listReportFormats = async (module = "ACADEMICO"): Promise<ReportFormatRead[]> => {
+    const response = await api.get<ReportFormatRead[]>(`${schoolPath()}/reports/formats`, { params: { module } });
+    return response.data;
+};
+
+// The format the school uses by that code: its own, else the global one.
+export const getReportFormat = async (code: string): Promise<ReportFormatRead> => {
+    const response = await api.get<ReportFormatRead>(`${schoolPath()}/reports/formats/${encodeURIComponent(code)}`);
+    return response.data;
+};
+
+export const createReportFormat = async (format: ReportFormatInput): Promise<ReportFormatRead> => {
+    const response = await api.post<ReportFormatRead>(`${schoolPath()}/reports/formats`, format);
+    return response.data;
+};
+
+// One of the school's own (its code doesn't change).
+export const updateReportFormat = async (code: string, format: ReportFormatInput): Promise<ReportFormatRead> => {
+    const fields = { ...format };
+    delete fields.code;
+    const response = await api.put<ReportFormatRead>(
+        `${schoolPath()}/reports/formats/${encodeURIComponent(code)}`,
+        fields,
+    );
+    return response.data;
+};
+
+export const deleteReportFormat = async (code: string): Promise<void> => {
+    await api.delete(`${schoolPath()}/reports/formats/${encodeURIComponent(code)}`);
+};
+
+// The datasets, with what their formats can set and their default options.
+export const listDatasets = async (): Promise<DatasetInfo[]> => {
+    const response = await api.get<DatasetInfo[]>(`${schoolPath()}/reports/datasets`);
+    return response.data;
+};
+
 const clean = (query: DatasetQuery) => ({
     ...query,
     filters: Object.fromEntries(Object.entries(query.filters).filter(([, value]) => value)),
@@ -46,15 +97,28 @@ export const getReportDataset = async (query: DatasetQuery): Promise<AcademicDat
     return response.data;
 };
 
+export const CONCENTRATE_DATASET = "academic.concentrate";
+
+// A concentrado: its pages (a group each), with their rows or without them
+// (to list them).
+export const getConcentrateDataset = async (query: DatasetQuery, includeRows = true): Promise<ConcentrateDataset> => {
+    const response = await api.post<ConcentrateDataset>(
+        `${schoolPath()}/reports/datasets/${CONCENTRATE_DATASET}`,
+        clean(query),
+        { params: { include_rows: includeRows } },
+    );
+    return response.data;
+};
+
 const fileNameOf = (disposition: string | undefined, fallback: string) =>
     /filename="?([^";]+)"?/.exec(disposition ?? "")?.[1] ?? fallback;
 
 // Prints with reports-api: a PDF opens in a new tab (to see it and print
 // it); Excel and CSV are downloaded.
-export const printAcademicReport = async (query: DatasetQuery, output: ReportOutput) => {
+export const printAcademicReport = async (query: DatasetQuery, output: ReportOutput, dataset?: string) => {
     const response = await reportsApi.post(
         `${schoolPath()}/reports/academic/print`,
-        { ...clean(query), output },
+        { ...clean(query), output, ...(dataset ? { dataset } : {}) },
         { responseType: "blob" },
     );
     const blob = response.data as Blob;
@@ -64,7 +128,10 @@ export const printAcademicReport = async (query: DatasetQuery, output: ReportOut
     } else {
         const link = document.createElement("a");
         link.href = url;
-        link.download = fileNameOf(response.headers["content-disposition"], `acta.${output.toLowerCase()}`);
+        link.download = fileNameOf(
+            response.headers["content-disposition"],
+            `${dataset === CONCENTRATE_DATASET ? "concentrado" : "acta"}.${output.toLowerCase()}`,
+        );
         link.click();
     }
     setTimeout(() => URL.revokeObjectURL(url), 60_000);

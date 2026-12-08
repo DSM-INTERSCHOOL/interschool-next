@@ -105,6 +105,7 @@ export const recalculateFormulaTerm = async ({
     academicYearId,
     academicStageId,
     termId,
+    campusId,
     dryRun = false,
 }: ServiceArgs & TermKey & { dryRun?: boolean }): Promise<TermRecalcResult> => {
     const response = await courseApi.post<TermRecalcResult>(
@@ -112,7 +113,7 @@ export const recalculateFormulaTerm = async ({
             academicStageId,
         )}/terms/${encodeURIComponent(termId)}/recalculate`,
         null,
-        { params: { dry_run: dryRun } },
+        { params: { dry_run: dryRun, ...(campusId ? { campus_id: campusId } : {}) } },
     );
     return response.data;
 };

@@ -96,6 +96,7 @@ export default function GradeConfigFormPage({
         handleSave,
         audit,
         recalc,
+        startRecalc,
         runRecalc,
         finishSave,
     } = useGradeConfigForm(gradeConfigId, initialStage, fromId, curriculumId, courseId);
@@ -515,6 +516,16 @@ export default function GradeConfigFormPage({
                                 : "Sus calificaciones no se han recalculado"}
                         </div>
                     </div>
+                )}
+                {isEdit && (
+                    <button
+                        className="btn btn-outline"
+                        onClick={startRecalc}
+                        disabled={saveLoading || !!recalc}
+                        title="Recalcula con la configuración guardada las calificaciones calculadas a las que se aplica">
+                        <span className="iconify lucide--refresh-cw size-4"></span>
+                        Recalcular calificaciones
+                    </button>
                 )}
                 <Link href={configReturnPath(form, initialStage)} className="btn btn-ghost">
                     Cancelar

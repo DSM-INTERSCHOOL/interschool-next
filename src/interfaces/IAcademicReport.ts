@@ -44,6 +44,41 @@ export interface DatasetInfo {
     name: string;
     fields: Record<string, string>;
     default_options: AcademicReportOptions;
+    /** what its formats can group by and order by, and its filters (a format's scope keys) */
+    group_keys?: string[];
+    order_keys?: string[];
+    filters?: string[];
+}
+
+/** A format as it's created or changed (its options, any dataset's: checked and completed by core). */
+export interface ReportFormatInput {
+    code?: string;
+    module: string;
+    report_type: string;
+    name: string;
+    description?: string | null;
+    dataset: string | null;
+    template: string;
+    scope: Record<string, string[]>;
+    is_default: boolean;
+    status: string;
+    output_formats: ReportOutput[];
+    printer?: string | null;
+    options: Record<string, unknown>;
+}
+
+/** A format as the catalog lists it (with who and when). */
+export interface ReportFormatRead extends Omit<ReportFormatInput, "code"> {
+    id: number;
+    code: string;
+    school_id: string;
+    is_global: boolean;
+    /** one of the school's own with a global one's code: it replaces it in the school */
+    replaces_global?: boolean;
+    created?: string | null;
+    created_by?: string | null;
+    modified?: string | null;
+    modified_by?: string | null;
 }
 
 export interface AcademicReportFilters {
@@ -82,6 +117,8 @@ export interface DatasetQuery {
     max_level?: number;
     /** only the sub-courses of these types (subject_type; "SIN_TIPO": none) */
     subject_types?: string[] | null;
+    /** a concentrado: how its subjects are grouped (null: the format's) */
+    classifiers?: Classifier[] | null;
 }
 
 /** A column of an acta of a course with its children (shape COLUMNS), or a course of its tree (TREE). */
@@ -133,6 +170,9 @@ export interface ReportRow {
 export interface ReportGroup {
     key: Record<string, string>;
     header: {
+        /** the group's campus (plantel) */
+        campus_id?: string | null;
+        campus_name?: string | null;
         academic_year_name?: string | null;
         academic_stage_name?: string | null;
         academic_program_name?: string | null;
@@ -181,4 +221,119 @@ export interface AcademicDataset {
     shape?: "LONG" | "PIVOT" | "COLUMNS" | "TREE";
     freshness: Freshness;
     groups: ReportGroup[];
+}
+
+// ---- Concentrados (dataset academic.concentrate)
+
+/** The levels a concentrado groups the subjects by (outer first). */
+export type Classifier = "ACADEMY" | "CATEGORY";
+export type RoundingOperation = "HALF_UP" | "HALF_DOWN" | "TRUNCATE";
+
+export interface RoundingRule {
+    operation: RoundingOperation;
+    decimals: number;
+}
+
+/** A concentrado format's options (report_format.options). */
+export interface ConcentrateOptions {
+    terms: { selection: TermSelection; types: string[] | null };
+    group_by: string[];
+    /** the levels offered, the ones chosen by default, and whether the user can't change them */
+    classifiers: Classifier[];
+    classifiers_default: Classifier[];
+    classifiers_fixed: boolean;
+    /** each level's average and the general one */
+    rounding: Record<Classifier | "GENERAL", RoundingRule>;
+    /** a group's (and the general) average: of its subjects or of its groups' averages */
+    average_basis: "SUBJECTS" | "GROUPS";
+    averages_from: "ROUNDED" | "RAW";
+    only_in_aggregation: boolean;
+    rank: "DENSE" | "STANDARD" | null;
+    summary: ("AVERAGE" | "FAILED")[];
+    subject_label: "KEY" | "NAME";
+    layout: "STUDENT_TERMS" | "TERM_STUDENTS";
+    order_by: "student_name" | "student_id";
+    page?: { orientation?: string };
+}
+
+export interface ConcentrateGroupStep {
+    level: Classifier;
+    id: string | null;
+    name: string;
+    order: number | null;
+}
+
+/** A column: a subject, a group's average (after its subjects) or the general average. */
+export interface ConcentrateColumn {
+    id: string;
+    kind: "SUBJECT" | "AVERAGE" | "GENERAL";
+    label: string;
+    name: string;
+    level?: Classifier;
+    subject_id?: string | null;
+    /** the groups it's under, outer first (an average: those it averages) */
+    groups: ConcentrateGroupStep[];
+}
+
+export interface ConcentrateCell {
+    text: string;
+    value: number | null;
+    failed: boolean;
+    /** an average: the failed subjects under it */
+    failures?: number;
+    /** a subject: whether the student takes it */
+    enrolled?: boolean;
+}
+
+export type TermKind = "CAPTURADO" | "CALCULADO" | "FINAL";
+
+export interface ConcentrateRow {
+    person_id: string;
+    number: number;
+    student_name: string | null;
+    legacy_person_id: string | null;
+    term_id: string;
+    term_kind: TermKind;
+    rank: number | null;
+    failed: number;
+    general: number | null;
+    cells: Record<string, ConcentrateCell>;
+}
+
+export interface ConcentrateSummaryRow {
+    kind: "AVERAGE" | "FAILED";
+    label: string;
+    term_id: string;
+    cells: Record<string, { text: string; value: number | null }>;
+    failed?: number;
+}
+
+export interface ConcentratePage {
+    key: Record<string, string>;
+    header: ReportGroup["header"] & {
+        academic_modality_name?: string | null;
+        academic_stage_id?: string | null;
+        program_year_id?: string | null;
+    };
+    terms: (ReportTerm & { kind: TermKind; is_final?: boolean | null })[];
+    students: number;
+    provisional: boolean;
+    columns: ConcentrateColumn[];
+    rows?: ConcentrateRow[];
+    summary?: ConcentrateSummaryRow[];
+}
+
+export interface ConcentrateDataset {
+    dataset: string;
+    format: { code: string; name: string; template: string; output_formats: ReportOutput[] } | null;
+    term: string | null;
+    term_ids?: string[] | null;
+    classifiers: Classifier[];
+    classifiers_offered: Classifier[];
+    rounding: ConcentrateOptions["rounding"];
+    average_basis: ConcentrateOptions["average_basis"];
+    rank: ConcentrateOptions["rank"];
+    layout: string;
+    freshness: Freshness;
+    groups: ConcentratePage[];
 }

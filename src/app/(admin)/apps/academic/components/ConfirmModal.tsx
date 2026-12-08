@@ -7,6 +7,8 @@ interface ConfirmModalProps {
     title: string;
     message: ReactNode;
     confirmLabel?: string;
+    // the confirm button's color (a deletion's, unless told)
+    confirmClass?: string;
     // Optional extra choice, e.g. "also delete its sub-subjects".
     optionLabel?: string;
     loading?: boolean;
@@ -19,6 +21,7 @@ export function ConfirmModal({
     title,
     message,
     confirmLabel = "Eliminar",
+    confirmClass = "btn-error",
     optionLabel,
     loading,
     onClose,
@@ -52,7 +55,10 @@ export function ConfirmModal({
                     <button className="btn btn-ghost" onClick={onClose} disabled={loading}>
                         Cancelar
                     </button>
-                    <button className="btn btn-error" onClick={() => onConfirm(optionChecked)} disabled={loading}>
+                    <button
+                        className={`btn ${confirmClass}`}
+                        onClick={() => onConfirm(optionChecked)}
+                        disabled={loading}>
                         {loading ? <span className="loading loading-spinner loading-sm"></span> : confirmLabel}
                     </button>
                 </div>

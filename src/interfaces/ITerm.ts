@@ -1,5 +1,7 @@
 // Grading period (course-graph `Term`). Its key is (school, academic year,
-// academic stage, term_id). Times are "YYYY-MM-DD HH:MM:SS" strings.
+// academic stage, campus, term_id): a term without campus_id is the stage's
+// general one; a campus with terms of its own for the stage and year takes
+// those instead (its groups' courses). Times are "YYYY-MM-DD HH:MM:SS" strings.
 export interface TermFields {
     description?: string | null;
     status?: string | null;
@@ -28,6 +30,9 @@ export interface TermCreate extends TermFields {
     academic_year_id: string;
     academic_stage_id: string;
     term_id: string;
+    // the campus whose term it is; none: the general one (every campus
+    // without terms of its own)
+    campus_id?: string | null;
     created_by?: string | null;
 }
 
@@ -47,6 +52,7 @@ export interface TermExtension {
     extension_id: string;
     academic_year_id: string;
     academic_stage_id: string;
+    campus_id?: string | null;
     term_id: string;
     person_id: string;
     person_name?: string;
@@ -99,4 +105,6 @@ export interface TermKey {
     academicYearId: string;
     academicStageId: string;
     termId: string;
+    // the campus whose term it is; none: the general one
+    campusId?: string | null;
 }

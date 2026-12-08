@@ -31,6 +31,9 @@ import {
 export interface TermFormData {
     academic_year_id: string;
     academic_stage_id: string;
+    // the campus whose term it is; "": the general one (every campus without
+    // terms of its own for the stage and year)
+    campus_id: string;
     term_id: string;
     description: string;
     academic_program_id: string;
@@ -51,9 +54,10 @@ export interface TermFormData {
 
 export type CalculationMode = "SUBPERIODOS" | "FORMULA";
 
-const emptyForm = (year = "", stage = ""): TermFormData => ({
+const emptyForm = (year = "", stage = "", campus = ""): TermFormData => ({
     academic_year_id: year,
     academic_stage_id: stage,
+    campus_id: campus,
     term_id: "",
     description: "",
     academic_program_id: "",
@@ -73,7 +77,8 @@ const emptyForm = (year = "", stage = ""): TermFormData => ({
 
 // Changing a parent clears what depends on it.
 const DEPENDENTS: Partial<Record<keyof TermFormData, (keyof TermFormData)[]>> = {
-    academic_stage_id: ["academic_program_id", "academic_modality_id"],
+    academic_year_id: ["campus_id"],
+    academic_stage_id: ["academic_program_id", "academic_modality_id", "campus_id"],
     academic_program_id: ["academic_modality_id"],
 };
 
@@ -82,16 +87,21 @@ const orNull = (value: string) => value.trim() || null;
 // `termKey` set: edit that term; otherwise create (year/stage prefilled).
 // A result term (type RESULTADO) also keeps its definition: the terms it is
 // calculated from, saved with it.
-export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialStage?: string) => {
+export const useTermForm = (
+    initialKey?: TermKey,
+    initialYear?: string,
+    initialStage?: string,
+    initialCampus?: string,
+) => {
     const router = useRouter();
     const personId = useAuthStore((state) => state.personId);
     // A term created here whose definition failed to save is edited from then on.
     const [createdKey, setCreatedKey] = useState<TermKey | undefined>();
     const termKey = initialKey ?? createdKey;
     const isEdit = !!termKey;
-    const { academicYearId, academicStageId, termId } = termKey ?? {};
+    const { academicYearId, academicStageId, termId, campusId } = termKey ?? {};
 
-    const [formData, setFormData] = useState<TermFormData>(() => emptyForm(initialYear, initialStage));
+    const [formData, setFormData] = useState<TermFormData>(() => emptyForm(initialYear, initialStage, initialCampus));
     const [loading, setLoading] = useState(isEdit);
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -118,7 +128,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         if (!academicYearId || !academicStageId || !termId) return;
         let cancelled = false;
         setLoading(true);
-        const key = { academicYearId, academicStageId, termId };
+        const key = { academicYearId, academicStageId, termId, campusId };
         Promise.all([
             getTerm({ schoolId: getOrgConfig().schoolId, ...key }),
             getSubTerms({ schoolId: getOrgConfig().schoolId, ...key }),
@@ -133,6 +143,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                 setFormData({
                     academic_year_id: term.academic_year_id,
                     academic_stage_id: term.academic_stage_id,
+                    campus_id: term.campus_id ?? "",
                     term_id: term.term_id,
                     description: term.description ?? "",
                     academic_program_id: term.academic_program_id ?? "",
@@ -155,11 +166,13 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         return () => {
             cancelled = true;
         };
-    }, [academicYearId, academicStageId, termId]);
+    }, [academicYearId, academicStageId, termId, campusId]);
 
-    // The terms of the year and stage a result term can depend on.
+    // The terms of the year and stage (every campus's); a result term can
+    // depend on those of its own campus.
     const year = formData.academic_year_id;
     const stage = formData.academic_stage_id;
+    const campus = formData.campus_id;
     useEffect(() => {
         setYearTerms([]);
         if (!year || !stage) return;
@@ -174,8 +187,19 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         };
     }, [year, stage]);
     const candidates = useMemo(
-        () => yearTerms.filter((term) => term.term_id !== (termId ?? formData.term_id.trim())),
-        [yearTerms, termId, formData.term_id],
+        () =>
+            yearTerms.filter(
+                (term) => (term.campus_id ?? "") === campus && term.term_id !== (termId ?? formData.term_id.trim()),
+            ),
+        [yearTerms, campus, termId, formData.term_id],
+    );
+    // The campuses with terms of their own for the year and stage: a new term
+    // can be of one of them (or general). A campus gets its own terms by
+    // copying the general ones (in the list), not one by one: from its first
+    // own term on, it no longer takes any general one.
+    const ownCampuses = useMemo(
+        () => [...new Set(yearTerms.map((term) => term.campus_id ?? "").filter(Boolean))],
+        [yearTerms],
     );
 
     // A result or final term: calculated from its dependents.
@@ -197,6 +221,8 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
             if (!formData.academic_stage_id) return "El nivel académico es requerido";
             if (!formData.term_id.trim()) return "La clave del periodo es requerida";
             if (!/^\d+$/.test(formData.term_id.trim())) return "La clave del periodo debe ser numérica";
+            if (formData.campus_id && !yearTermsLoading && !ownCampuses.includes(formData.campus_id))
+                return "El plantel aún no tiene periodos propios de este nivel y ciclo: cópialos primero desde la lista de periodos";
         }
         if (!formData.description.trim()) return "La descripción es requerida";
         if (!formData.type) return "El tipo es requerido";
@@ -248,6 +274,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                     school_id: String(schoolId),
                     academic_year_id: key.academicYearId,
                     academic_stage_id: key.academicStageId,
+                    campus_id: key.campusId || null,
                     term_id: draft.term_id,
                     created_by: fields.modified_by,
                 },
@@ -328,6 +355,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                         school_id: String(schoolId),
                         academic_year_id: formData.academic_year_id,
                         academic_stage_id: formData.academic_stage_id,
+                        campus_id: orNull(formData.campus_id),
                         term_id: formData.term_id.trim(),
                         created_by: userId,
                     },
@@ -336,6 +364,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
                     academicYearId: formData.academic_year_id,
                     academicStageId: formData.academic_stage_id,
                     termId: formData.term_id.trim(),
+                    campusId: orNull(formData.campus_id),
                 };
             }
             if (byFormula) {
@@ -384,6 +413,7 @@ export const useTermForm = (initialKey?: TermKey, initialYear?: string, initialS
         savedDefinition,
         candidates,
         candidatesLoading: yearTermsLoading,
+        ownCampuses,
         byFormula,
         formulas,
         reloadFormulas,

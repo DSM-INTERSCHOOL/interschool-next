@@ -83,6 +83,8 @@ export const useTeacherCourses = (personId: string | null) => {
 
     const course = yearCourses.find((c) => c.course_id === selection.courseId) ?? null;
     const stageId = course?.academic_stage_id ?? "";
+    // (the group's campus may have terms of its own)
+    const groupId = course?.group_id ?? "";
 
     useEffect(() => {
         setTerms([]);
@@ -93,6 +95,7 @@ export const useTeacherCourses = (personId: string | null) => {
             schoolId: getOrgConfig().schoolId,
             academicYearId: selection.academicYearId,
             academicStageId: stageId,
+            groupId,
         })
             .then((data) => !cancelled && setTerms(data))
             .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Error al cargar los periodos")))
@@ -100,7 +103,7 @@ export const useTeacherCourses = (personId: string | null) => {
         return () => {
             cancelled = true;
         };
-    }, [selection.academicYearId, stageId]);
+    }, [selection.academicYearId, stageId, groupId]);
 
     const termOptions = useMemo<SelectOption[]>(
         () =>

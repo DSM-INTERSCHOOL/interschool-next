@@ -129,14 +129,21 @@ export default function ActasPage() {
             .catch((err) => setError(getApiErrorMessage(err, "No se pudieron cargar los formatos")));
     }, [stageKey]);
 
-    // the stage's terms (of the types the format prints)
+    // the stage's terms (of the types the format prints) that the campus
+    // takes: its own, or the general ones
+    const campusId = filterState.campusId;
     useEffect(() => {
         setTerms([]);
         if (!yearKey || !stageKey) return;
-        getTerms({ schoolId: getOrgConfig().schoolId, academicYearId: yearKey, academicStageId: stageKey })
+        getTerms({
+            schoolId: getOrgConfig().schoolId,
+            academicYearId: yearKey,
+            academicStageId: stageKey,
+            campusId: campusId || undefined,
+        })
             .then(setTerms)
             .catch(() => setTerms([]));
-    }, [yearKey, stageKey]);
+    }, [yearKey, stageKey, campusId]);
 
     const termOptions = useMemo(() => {
         const types = options?.terms.types;

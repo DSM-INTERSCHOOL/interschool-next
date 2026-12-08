@@ -43,14 +43,22 @@ export function TermExtensions({ termKey, closingTime }: Props) {
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [revoking, setRevoking] = useState<TermExtension | null>(null);
-    const { academicYearId, academicStageId, termId } = termKey;
+    const { academicYearId, academicStageId, termId, campusId } = termKey;
 
     const load = useCallback(async () => {
         const schoolId = getOrgConfig().schoolId;
         try {
             const [found, stageTeachers] = await Promise.all([
-                getTermExtensions({ schoolId, academicYearId, academicStageId, termId, includeRevoked: true }),
-                getStageTeachers({ schoolId, academicYearId, academicStageId }),
+                getTermExtensions({
+                    schoolId,
+                    academicYearId,
+                    academicStageId,
+                    termId,
+                    campusId,
+                    includeRevoked: true,
+                }),
+                // only their courses that take this term (its campus's groups)
+                getStageTeachers({ schoolId, academicYearId, academicStageId, campusId: campusId ?? "" }),
             ]);
             setExtensions(found);
             setTeachers(stageTeachers);
@@ -58,7 +66,7 @@ export function TermExtensions({ termKey, closingTime }: Props) {
         } catch (err) {
             setError(getApiErrorMessage(err, "No se pudieron cargar las extensiones"));
         }
-    }, [academicYearId, academicStageId, termId]);
+    }, [academicYearId, academicStageId, termId, campusId]);
 
     useEffect(() => {
         load();

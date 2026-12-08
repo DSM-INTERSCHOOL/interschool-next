@@ -5,7 +5,7 @@ import { CoreStudentResult, EnrollmentRow, GroupStudent } from "@/interfaces/IEn
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getGroupCourseTree } from "@/services/course.service";
-import { deleteEnrollment, enrollInCourse, getPersonEnrollments } from "@/services/enrollment.service";
+import { dropStudentCourse, enrollInCourse, getPersonEnrollments } from "@/services/enrollment.service";
 import { getStudentGroupEnrollments } from "@/services/group-student.service";
 
 import { YearOption } from "../../hooks/useCoreGroups";
@@ -45,7 +45,8 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 // A student's enrollments in an academic year: their group in the core and
 // the courses they're enrolled in (course-graph), with actions to enroll in
 // more courses and to unenroll. Enrolling in a course also enrolls in its
-// sub-courses (API side); unenrolling removes the whole subtree.
+// sub-courses (API side); unenrolling removes the whole subtree, with the
+// student's grades in it.
 export const useStudentEnrollments = (year: YearOption | null, student: CoreStudentResult | null) => {
     const [groupEnrollments, setGroupEnrollments] = useState<GroupStudent[]>([]);
     const [enrollments, setEnrollments] = useState<EnrollmentRow[]>([]);
@@ -168,15 +169,16 @@ export const useStudentEnrollments = (year: YearOption | null, student: CoreStud
 
     const unenroll = (course: EnrolledCourse) =>
         run("Dando de baja...", async () => {
-            const { schoolId } = getOrgConfig();
-            // Deleting the root enrollment also deletes the ones of its
-            // sub-courses (API side); sub-course enrollments without a root
-            // one are deleted one by one.
-            const ids = (course.rootEnrollment ? [course.rootEnrollment] : course.enrollments).map(
-                (row) => row.enrollment_internal_id,
-            );
-            for (const enrollmentId of ids) await deleteEnrollment({ schoolId, enrollmentId });
-            return `Se dio de baja de ${course.root.name}`;
+            if (!student) throw new Error("Selecciona un alumno");
+            // out of the course and its sub-courses, their grades in them
+            // deleted (confirmed before as irreversible)
+            const result = await dropStudentCourse({
+                schoolId: getOrgConfig().schoolId,
+                personId: student.person_internal_id,
+                courseId: course.root.course_id,
+            });
+            const grades = result.deleted === 1 ? "1 calificación" : `${result.deleted} calificaciones`;
+            return `Se dio de baja de ${course.root.name}${result.deleted > 0 ? ` (se eliminaron ${grades})` : ""}`;
         });
 
     return {

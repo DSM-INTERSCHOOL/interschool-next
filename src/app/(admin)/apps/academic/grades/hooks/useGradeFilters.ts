@@ -62,7 +62,7 @@ export const useGradeFilters = (campusFilter?: string) => {
     const [error, setError] = useState<string | null>(null);
 
     const { academicYearId, academicStageId, groupId } = selection;
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         academicStageId,
         selection,
@@ -93,13 +93,14 @@ export const useGradeFilters = (campusFilter?: string) => {
 
     useEffect(() => {
         setTerms([]);
-        if (!academicYearId || !academicStageId) return;
+        if (!academicYearId || !academicStageId || !groupId) return;
         let cancelled = false;
         const load = async () => {
             try {
                 setTermsLoading(true);
                 const { schoolId } = getOrgConfig();
-                const data = await getTermOptions({ schoolId, academicYearId, academicStageId });
+                // the group's: its campus may have terms of its own
+                const data = await getTermOptions({ schoolId, academicYearId, academicStageId, groupId });
                 if (!cancelled) setTerms(data);
             } catch (err) {
                 if (!cancelled) setError(getApiErrorMessage(err, "Error al cargar los periodos"));
@@ -111,7 +112,7 @@ export const useGradeFilters = (campusFilter?: string) => {
         return () => {
             cancelled = true;
         };
-    }, [academicYearId, academicStageId]);
+    }, [academicYearId, academicStageId, groupId]);
 
     // Grades are captured on the root courses; sub-courses get theirs
     // through the parent's aggregation.
@@ -148,6 +149,8 @@ export const useGradeFilters = (campusFilter?: string) => {
         programs,
         modalities,
         programYears,
+        fromCatalog,
+        gradeAsk,
         groups: groupOptions,
         courseOptions,
         termOptions,

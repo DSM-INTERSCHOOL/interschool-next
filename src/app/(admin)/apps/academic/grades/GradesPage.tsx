@@ -26,6 +26,8 @@ export default function GradesPage() {
         programs,
         modalities,
         programYears,
+        fromCatalog,
+        gradeAsk,
         groups,
         courseOptions,
         termOptions,
@@ -38,7 +40,12 @@ export default function GradesPage() {
     // the administrative capture: not bound by the terms' dates
     const capture = useGradeCapture(course?.course_id ?? "", selection.termId, "ADMIN");
     const { dirtyCount, discardChanges } = capture;
-    const { closedReason } = useTermWindow(selection.academicYearId, selection.academicStageId, selection.termId);
+    const { closedReason } = useTermWindow(
+        selection.academicYearId,
+        selection.academicStageId,
+        selection.termId,
+        selection.groupId,
+    );
     const [pending, setPending] = useState<PendingChange>(null);
 
     // Changing the course or term with unsaved grades asks first.
@@ -68,14 +75,24 @@ export default function GradesPage() {
                     items={[
                         { label: "Ciclo", value: optionLabel(years, selection.academicYearId) },
                         ...(campus.options.length > 1
-                            ? [{ label: "Plantel", value: optionLabel(campus.options, campus.campusId) }]
+                            ? [
+                                  {
+                                      label: "Plantel",
+                                      value: optionLabel(
+                                          campus.options,
+                                          campus.byStage
+                                              ? (campus.campusOfStage(selection.academicStageId) ?? "")
+                                              : campus.campusId,
+                                      ),
+                                  },
+                              ]
                             : []),
                         { label: "Nivel", value: optionLabel(stages, selection.academicStageId) },
                         { label: "Programa", value: optionLabel(programs, selection.programId) },
                         { label: "Modalidad", value: optionLabel(modalities, selection.modalityId) },
                         { label: "Grado", value: optionLabel(programYears, selection.programYearKey) },
                         { label: "Grupo", value: optionLabel(groups, selection.groupId) },
-                        { label: "Materia", value: optionLabel(courseOptions, selection.courseId) },
+                        { label: "Materia", value: optionLabel(courseOptions, selection.courseId), wide: true },
                         { label: "Periodo", value: optionLabel(termOptions, selection.termId) },
                     ]}>
                     <ErrorAlert message={filtersError} />
@@ -104,6 +121,8 @@ export default function GradesPage() {
                                 programYears={programYears}
                                 onChange={changeField}
                                 minOptions={1}
+                                fromCatalog={fromCatalog}
+                                gradeAsk={gradeAsk}
                             />
                         )}
                         <SelectField

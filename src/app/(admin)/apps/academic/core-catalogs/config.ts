@@ -1,7 +1,7 @@
 import { CoreCatalogKey } from "@/services/coreCatalog.service";
 
-// Screens of the catalogs that live in core: stages, programs, modalities and
-// program years (grados). One list page and one form page read this config.
+// Screens of the catalogs that live in core: campuses (planteles), stages,
+// programs, modalities and program years (grados). One list page and one form page read this config.
 
 // Where a select field takes its options from.
 export type OptionSource = "stages" | "programs" | "modalities" | "campuses" | "status";
@@ -10,8 +10,9 @@ export interface CoreCatalogField {
     name: string; // field of the core row
     label: string;
     // campuses: the campuses (planteles) it is in, as checkboxes (not shown
-    // with a single campus: core ties it to that one)
-    kind: "text" | "number" | "select" | "campuses";
+    // with a single campus: core ties it to that one); logo: an image uploaded
+    // apart after saving (not in the row's body)
+    kind: "text" | "number" | "select" | "campuses" | "logo";
     source?: OptionSource; // for selects
     required?: boolean;
     createOnly?: boolean; // core doesn't let it change once created
@@ -25,7 +26,9 @@ export interface CoreCatalogField {
     hint?: string;
     wide?: boolean; // spans both columns
     // campuses: only those of the records chosen in these fields (a program
-    // only where its stage is; a grade where its stage, program and modality)
+    // only where its stage is; a grade where its stage, program and modality).
+    // Asked once the first of them is chosen; not shown when they leave a
+    // single campus (it's that one: saved all the same).
     campusesOf?: string[];
 }
 
@@ -34,6 +37,7 @@ export interface CoreCatalogColumn {
     field: string;
     source?: OptionSource; // shows the option's label instead of the id
     mono?: boolean;
+    image?: boolean; // the value is an image's URL: shows it small
 }
 
 export interface CoreCatalogConfig {
@@ -47,6 +51,10 @@ export interface CoreCatalogConfig {
     descriptionField: string;
     fields: CoreCatalogField[];
     columns: CoreCatalogColumn[];
+    // The list's filters (after the campus, see useCampusSelection): select
+    // fields, each narrowed by the one before it (its `filterBy`); one is
+    // shown once the one before is chosen and it has options in the campus.
+    listFilters?: string[];
 }
 
 export const STATUS_OPTIONS = [
@@ -81,7 +89,9 @@ const campusesField = (required: boolean, campusesOf?: string[]): CoreCatalogFie
     source: "campuses",
     required,
     wide: true,
-    hint: "Los planteles donde se ofrece; puede estar en varios.",
+    hint: campusesOf
+        ? "Los planteles donde se ofrece (de los de lo elegido arriba); puede estar en varios."
+        : "Los planteles donde se ofrece; puede estar en varios.",
 });
 
 const campusesColumn: CoreCatalogColumn = { label: "Planteles", field: "campus_ids", source: "campuses" };
@@ -89,6 +99,42 @@ const campusesColumn: CoreCatalogColumn = { label: "Planteles", field: "campus_i
 const scheduleField: CoreCatalogField = { name: "schedule", label: "Horario", kind: "text" };
 
 export const CORE_CATALOGS = {
+    campuses: {
+        key: "campuses",
+        basePath: "/apps/academic/campuses",
+        title: "Planteles",
+        singular: "plantel",
+        newLabel: "Nuevo Plantel",
+        emptyIcon: "lucide--school",
+        keyField: "campus_key",
+        descriptionField: "name",
+        fields: [
+            {
+                ...keyField("campus_key", "Ej. 01"),
+                hint: "No se puede modificar después: las inscripciones que llegan del sistema anterior y los accesos de los usuarios la usan para identificarlo.",
+            },
+            { name: "official_id", label: "CCT", kind: "text", placeholder: "Clave del centro de trabajo" },
+            { name: "name", label: "Nombre", kind: "text", required: true, wide: true },
+            { name: "address", label: "Dirección", kind: "text", wide: true },
+            { name: "spei_prefix", label: "Prefijo SPEI", kind: "text" },
+            { name: "spei_cost_center", label: "Centro de costo SPEI", kind: "text" },
+            { name: "voucher_format", label: "Formato de comprobante", kind: "text" },
+            {
+                name: "logo_path",
+                label: "Logo",
+                kind: "logo",
+                wide: true,
+                hint: "PNG, JPG o GIF de hasta 1 MB. Sale a la izquierda en el encabezado de las actas y los concentrados del plantel; sin logo, sale el de la escuela.",
+            },
+        ],
+        columns: [
+            { label: "Logo", field: "logo_path", image: true },
+            { label: "Clave", field: "campus_key", mono: true },
+            { label: "Nombre", field: "name" },
+            { label: "CCT", field: "official_id", mono: true },
+            { label: "Dirección", field: "address" },
+        ],
+    },
     stages: {
         key: "academic-stages",
         basePath: "/apps/academic/stages",
@@ -136,6 +182,8 @@ export const CORE_CATALOGS = {
         keyField: "academic_program_key",
         descriptionField: "description",
         fields: [
+            keyField("academic_program_key", "Ej. PRBASICO"),
+            { name: "description", label: "Descripción", kind: "text", required: true, placeholder: "Ej. BÁSICO" },
             {
                 name: "academic_stage_id",
                 label: "Nivel",
@@ -145,12 +193,11 @@ export const CORE_CATALOGS = {
                 createOnly: true,
                 hint: "No se puede cambiar después de crearlo.",
             },
-            keyField("academic_program_key", "Ej. PRBASICO"),
-            { name: "description", label: "Descripción", kind: "text", required: true, placeholder: "Ej. BÁSICO" },
             statusField(false),
             scheduleField,
             campusesField(true, ["academic_stage_id"]),
         ],
+        listFilters: ["academic_stage_id"],
         columns: [
             { label: "Clave", field: "academic_program_key", mono: true },
             { label: "Descripción", field: "description" },
@@ -169,6 +216,14 @@ export const CORE_CATALOGS = {
         keyField: "academic_modality_key",
         descriptionField: "description",
         fields: [
+            keyField("academic_modality_key", "Ej. ESC"),
+            {
+                name: "description",
+                label: "Descripción",
+                kind: "text",
+                required: true,
+                placeholder: "Ej. ESCOLARIZADA",
+            },
             {
                 name: "academic_stage_id",
                 label: "Nivel",
@@ -188,18 +243,11 @@ export const CORE_CATALOGS = {
                 createOnly: true,
                 hint: "No se puede cambiar después de crearla.",
             },
-            keyField("academic_modality_key", "Ej. ESC"),
-            {
-                name: "description",
-                label: "Descripción",
-                kind: "text",
-                required: true,
-                placeholder: "Ej. ESCOLARIZADA",
-            },
             statusField(false),
             scheduleField,
-            campusesField(true, ["academic_program_id"]),
+            campusesField(true, ["academic_stage_id", "academic_program_id"]),
         ],
+        listFilters: ["academic_stage_id", "academic_program_id"],
         columns: [
             { label: "Clave", field: "academic_modality_key", mono: true },
             { label: "Descripción", field: "description" },
@@ -218,6 +266,8 @@ export const CORE_CATALOGS = {
         keyField: "program_year_key",
         descriptionField: "description",
         fields: [
+            keyField("program_year_key", "Ej. 1"),
+            { name: "description", label: "Descripción", kind: "text", placeholder: "Ej. PRIMERO" },
             {
                 name: "academic_stage_id",
                 label: "Nivel",
@@ -242,10 +292,9 @@ export const CORE_CATALOGS = {
                 filterBy: "academic_program_id",
                 placeholder: "Sin modalidad",
             },
-            keyField("program_year_key", "Ej. 1"),
-            { name: "description", label: "Descripción", kind: "text", placeholder: "Ej. PRIMERO", wide: true },
             campusesField(true, ["academic_stage_id", "academic_program_id", "academic_modality_id"]),
         ],
+        listFilters: ["academic_stage_id", "academic_program_id", "academic_modality_id"],
         columns: [
             { label: "Clave", field: "program_year_key", mono: true },
             { label: "Descripción", field: "description" },

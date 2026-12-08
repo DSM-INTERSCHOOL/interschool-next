@@ -39,6 +39,7 @@ export default function TeacherGradesPage() {
         selection.academicYearId,
         course?.academic_stage_id ?? "",
         selection.termId,
+        course?.group_id ?? "",
         { personId, courseId: course?.course_id ?? "" },
     );
     const [pending, setPending] = useState<PendingChange>(null);
@@ -68,7 +69,7 @@ export default function TeacherGradesPage() {
                     canCollapse={ready}
                     items={[
                         { label: "Ciclo", value: optionLabel(yearOptions, selection.academicYearId) },
-                        { label: "Materia", value: optionLabel(courseOptions, selection.courseId) },
+                        { label: "Materia", value: optionLabel(courseOptions, selection.courseId), wide: true },
                         { label: "Periodo", value: optionLabel(termOptions, selection.termId) },
                     ]}>
                     <ErrorAlert message={error} />

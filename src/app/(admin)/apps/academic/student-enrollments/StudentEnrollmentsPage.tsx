@@ -6,8 +6,11 @@ import { AppLink as Link } from "@/components/AppLink";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 import { CoreStudentResult } from "@/interfaces/IEnrollment";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { getOrgConfig } from "@/lib/orgConfig";
+import { countCourseGrades } from "@/services/enrollment.service";
 
-import { ConfirmModal } from "../components/ConfirmModal";
+import { CourseDropModal } from "../components/CourseDropModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { groupCoursesPath } from "../groups/constants";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
@@ -25,7 +28,10 @@ export default function StudentEnrollmentsPage() {
     const [yearValue, setYearValue] = useState("");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [unenrollTarget, setUnenrollTarget] = useState<EnrolledCourse | null>(null);
+    // the course to unenroll, with the student's grades in it (deleted too)
+    const [unenrollTarget, setUnenrollTarget] = useState<{ course: EnrolledCourse; grades: number } | null>(null);
+    const [checking, setChecking] = useState(false);
+    const [checkError, setCheckError] = useState<string | null>(null);
 
     // Default to the most recent academic year.
     useEffect(() => {
@@ -48,6 +54,24 @@ export default function StudentEnrollmentsPage() {
     } = useStudentEnrollments(year, student);
 
     const studentName = student ? studentFullName(student) : "";
+
+    const askUnenroll = async (course: EnrolledCourse) => {
+        if (!student) return;
+        setChecking(true);
+        setCheckError(null);
+        try {
+            const counts = await countCourseGrades({
+                schoolId: getOrgConfig().schoolId,
+                personIds: [student.person_internal_id],
+                courseIds: [course.root.course_id],
+            });
+            setUnenrollTarget({ course, grades: counts.reduce((total, row) => total + row.grades, 0) });
+        } catch (err) {
+            setCheckError(getApiErrorMessage(err, "No se pudieron leer sus calificaciones"));
+        } finally {
+            setChecking(false);
+        }
+    };
     const ready = !!student && !!year;
 
     return (
@@ -120,6 +144,7 @@ export default function StudentEnrollmentsPage() {
 
                             <ErrorAlert message={error} />
                             <ErrorAlert message={actionError} />
+                            <ErrorAlert message={checkError} />
                             {busy && (
                                 <div className="alert alert-info mb-4">
                                     <span className="loading loading-spinner loading-sm"></span>
@@ -192,8 +217,8 @@ export default function StudentEnrollmentsPage() {
                                                             <button
                                                                 className="btn btn-ghost btn-xs text-error"
                                                                 title="Dar de baja"
-                                                                onClick={() => setUnenrollTarget(course)}
-                                                                disabled={!!busy}>
+                                                                onClick={() => askUnenroll(course)}
+                                                                disabled={!!busy || checking}>
                                                                 <span className="iconify lucide--user-minus size-4"></span>
                                                             </button>
                                                         </div>
@@ -223,23 +248,34 @@ export default function StudentEnrollmentsPage() {
                 />
             )}
 
-            <ConfirmModal
+            <CourseDropModal
                 isOpen={!!unenrollTarget}
                 title="Dar de baja"
                 confirmLabel="Dar de baja"
-                message={
+                intro={
                     <>
-                        ¿Dar de baja a <strong>{studentName}</strong> de <strong>{unenrollTarget?.root.name}</strong> (
-                        {unenrollTarget?.root.group_id})? También se da de baja de sus submaterias; sus calificaciones
-                        en ellas dejan de mostrarse en la captura.
+                        ¿Dar de baja a <strong>{studentName}</strong> de esta materia? También se da de baja de sus
+                        submaterias, y sus calificaciones en ellas se eliminan.
                     </>
                 }
-                loading={!!busy}
-                onClose={() => setUnenrollTarget(null)}
+                courses={
+                    unenrollTarget
+                        ? [
+                              {
+                                  key: unenrollTarget.course.root.course_id,
+                                  name: unenrollTarget.course.root.name,
+                                  detail: unenrollTarget.course.root.group_id,
+                                  grades: unenrollTarget.grades,
+                              },
+                          ]
+                        : []
+                }
+                saving={!!busy}
+                onCancel={() => setUnenrollTarget(null)}
                 onConfirm={async () => {
                     const target = unenrollTarget;
                     setUnenrollTarget(null);
-                    if (target) await unenroll(target);
+                    if (target) await unenroll(target.course);
                 }}
             />
         </>

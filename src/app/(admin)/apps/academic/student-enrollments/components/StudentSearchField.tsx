@@ -75,12 +75,16 @@ export function StudentSearchField({ student, onSelect, className = "" }: Studen
                                     <li key={result.id}>
                                         <button
                                             type="button"
-                                            className="hover:bg-base-200 flex w-full items-center justify-between gap-3 px-3 py-2 text-left"
+                                            className="hover:bg-base-200 grid w-full grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-3 py-2 text-left"
                                             onMouseDown={(e) => e.preventDefault()}
                                             onClick={() => pick(result)}>
+                                            <span className="text-base-content/70">{result.person_internal_id}</span>
                                             <span className="truncate">{studentFullName(result)}</span>
-                                            <span className="text-base-content/60 font-mono text-xs">
-                                                {result.person_internal_id}
+                                            {/* the search also finds by email: shown to see why it matched */}
+                                            <span
+                                                className="text-base-content/70 truncate"
+                                                title={result.email ?? undefined}>
+                                                {result.email ?? ""}
                                             </span>
                                         </button>
                                     </li>

@@ -4,7 +4,8 @@ import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
 import { SubjectUpdate } from "@/interfaces/ISubject";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getOrgConfig } from "@/lib/orgConfig";
-import { createSubject, getSubject, updateSubject } from "@/services/subject.service";
+import { getVigentAcademicYears } from "@/services/academic-year.service";
+import { createSubject, getSubject, getSubjectDependents, updateSubject } from "@/services/subject.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
 export interface SubjectFormData {
@@ -33,6 +34,16 @@ const EMPTY_FORM: SubjectFormData = {
 
 const LIST_PATH = "/apps/academic/subjects";
 
+// The classification its group subjects and curriculum subjects take from it.
+const CLASSIFICATION_FIELDS = ["faculty_id", "academy_id", "department_id", "category_id"] as const;
+
+// Asked before saving a classification change: to which current years'
+// group subjects it goes, and whether to the plans too.
+export interface PropagationChoice {
+    years: { key: string; label: string; count: number }[];
+    curriculumSubjects: number;
+}
+
 // Empty selects/inputs are sent as undefined so optional fields stay unset.
 const orUndefined = (value: string) => value.trim() || undefined;
 
@@ -41,6 +52,9 @@ export const useSubjectForm = (subjectId?: string) => {
     const personId = useAuthStore((state) => state.personId);
 
     const [formData, setFormData] = useState<SubjectFormData>(EMPTY_FORM);
+    // as loaded: what changed is compared against it
+    const [original, setOriginal] = useState<SubjectFormData>(EMPTY_FORM);
+    const [propagation, setPropagation] = useState<PropagationChoice | null>(null);
     const [loading, setLoading] = useState(false);
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -53,7 +67,7 @@ export const useSubjectForm = (subjectId?: string) => {
                 setLoading(true);
                 const { schoolId } = getOrgConfig();
                 const subject = await getSubject({ schoolId, subjectId });
-                setFormData({
+                const loaded = {
                     subject_id: subject.subject_id,
                     subject_name: subject.subject_name ?? "",
                     label: subject.label ?? "",
@@ -63,7 +77,9 @@ export const useSubjectForm = (subjectId?: string) => {
                     department_id: subject.department_id ?? "",
                     category_id: subject.category_id ?? "",
                     faculty_id: subject.faculty_id ?? "",
-                });
+                };
+                setFormData(loaded);
+                setOriginal(loaded);
             } catch (err) {
                 setError(getApiErrorMessage(err, "Error al cargar la materia"));
             } finally {
@@ -97,8 +113,44 @@ export const useSubjectForm = (subjectId?: string) => {
         return true;
     };
 
+    // Saving an edit whose classification changed is confirmed first, saying
+    // which group subjects (of the current years) and curriculum subjects
+    // took the old one and can take the new one.
     const handleSave = async () => {
+        if (!subjectId) return save();
+        setSaveError(null);
+        if (!validate()) return;
+        const changed = CLASSIFICATION_FIELDS.filter((name) => formData[name].trim() !== original[name].trim());
+        if (changed.length === 0) return save();
         try {
+            setSaveLoading(true);
+            const { schoolId } = getOrgConfig();
+            const [years, dependents] = await Promise.all([
+                getVigentAcademicYears(),
+                getSubjectDependents({ schoolId, subjectId, fields: [...changed] }),
+            ]);
+            const current = [...years]
+                .sort((a, b) => a.official_start_date.localeCompare(b.official_start_date))
+                .map((year) => ({
+                    key: year.academic_year_key,
+                    label:
+                        year.description && year.description !== year.academic_year_key
+                            ? `${year.academic_year_key} (${year.description})`
+                            : year.academic_year_key,
+                    count: dependents.courses_by_year[year.academic_year_key] ?? 0,
+                }));
+            setPropagation({ years: current, curriculumSubjects: dependents.curriculum_subjects });
+        } catch (err) {
+            setSaveError(getApiErrorMessage(err, "Error al revisar las materias de grupo de la materia"));
+        } finally {
+            setSaveLoading(false);
+        }
+    };
+
+    // `years`: whose group subjects take the change; `curricula`: the plans too.
+    const save = async (years: string[] = [], curricula = false) => {
+        try {
+            setPropagation(null);
             setSaveLoading(true);
             setSaveError(null);
             if (!validate()) return;
@@ -117,7 +169,13 @@ export const useSubjectForm = (subjectId?: string) => {
                     faculty_id: orUndefined(formData.faculty_id) ?? null,
                     modified_by: userId,
                 };
-                await updateSubject({ schoolId, subjectId, dto });
+                await updateSubject({
+                    schoolId,
+                    subjectId,
+                    dto,
+                    propagateYears: years,
+                    propagateCurricula: curricula,
+                });
             } else {
                 await createSubject({
                     schoolId,
@@ -145,5 +203,16 @@ export const useSubjectForm = (subjectId?: string) => {
         }
     };
 
-    return { formData, updateFormField, loading, saveLoading, error, saveError, handleSave };
+    return {
+        formData,
+        updateFormField,
+        loading,
+        saveLoading,
+        error,
+        saveError,
+        handleSave,
+        propagation,
+        confirmPropagation: save,
+        cancelPropagation: () => setPropagation(null),
+    };
 };

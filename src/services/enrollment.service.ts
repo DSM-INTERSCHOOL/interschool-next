@@ -139,3 +139,125 @@ export const upsertCoursePerson = async ({
 }: ServiceArgs & { person: CoursePersonCreate }): Promise<void> => {
     await courseApi.put(`/${schoolId}/persons`, person);
 };
+
+// ---------------------------------------------------------------------------
+// A student's courses when their group changes or they're taken out of a
+// course (course-graph student_courses): grades are moved or deleted, never
+// left behind.
+
+export interface StudentCourseSummary {
+    course_id: string;
+    name: string;
+    subject_id: string;
+    group_id: string;
+    subject_type: string;
+    grades: number; // the student's grades in the course's tree
+}
+
+// The student's root courses of the year (of the group, when given).
+export const getStudentCourseSummary = async ({
+    schoolId,
+    personId,
+    academicYearId,
+    groupId,
+}: ServiceArgs & { personId: string; academicYearId: string; groupId?: string }): Promise<StudentCourseSummary[]> => {
+    const response = await courseApi.get<StudentCourseSummary[]>(
+        `/${schoolId}/persons/${encodeURIComponent(personId)}/course-summary`,
+        { params: { academic_year_id: academicYearId, group_id: groupId || undefined } },
+    );
+    return response.data;
+};
+
+export interface CoursePlacementKeys {
+    academic_stage_id: string | null;
+    academic_program_id: string | null;
+    academic_modality_id: string | null;
+    program_year_id: string | null;
+    group_id: string;
+}
+
+export interface GroupChangePreview {
+    old_courses: (StudentCourseSummary & { equivalent: { course_id: string; name: string } | null })[];
+    new_courses: { course_id: string; name: string; subject_id: string; group_id: string; enrolled: boolean }[];
+}
+
+// What a change of group means for the student's courses.
+export const previewGroupChange = async ({
+    schoolId,
+    personId,
+    academicYearId,
+    oldGroupId,
+    newPlacement,
+}: ServiceArgs & {
+    personId: string;
+    academicYearId: string;
+    oldGroupId: string;
+    newPlacement: CoursePlacementKeys;
+}): Promise<GroupChangePreview> => {
+    const response = await courseApi.post<GroupChangePreview>(
+        `/${schoolId}/persons/${encodeURIComponent(personId)}/group-change/preview`,
+        { academic_year_id: academicYearId, old_group_id: oldGroupId, new_placement: newPlacement },
+    );
+    return response.data;
+};
+
+export interface GroupChangeResult {
+    moved: number; // grades moved to the equivalent courses
+    deleted: number; // grades deleted
+    dropped: number; // courses dropped
+    enrolled: number; // enrollments made (with sub-courses)
+}
+
+// Moves grades to the equivalent courses, drops courses with their grades
+// (irreversible) and enrolls in the new group's courses.
+export const applyGroupChange = async ({
+    schoolId,
+    personId,
+    moves,
+    drops,
+    enroll,
+}: ServiceArgs & {
+    personId: string;
+    moves: { from: string; to: string }[];
+    drops: string[];
+    enroll: string[];
+}): Promise<GroupChangeResult> => {
+    const response = await courseApi.post<GroupChangeResult>(
+        `/${schoolId}/persons/${encodeURIComponent(personId)}/group-change`,
+        { moves, drops, enroll },
+    );
+    return response.data;
+};
+
+// Takes the student out of the course and its sub-courses, deleting their
+// grades in them (irreversible).
+export const dropStudentCourse = async ({
+    schoolId,
+    personId,
+    courseId,
+}: ServiceArgs & { personId: string; courseId: string }): Promise<GroupChangeResult> => {
+    const response = await courseApi.delete<GroupChangeResult>(
+        `/${schoolId}/persons/${encodeURIComponent(personId)}/courses/${encodeURIComponent(courseId)}/enrollment`,
+    );
+    return response.data;
+};
+
+export interface CourseGradeCount {
+    person_id: string;
+    course_id: string;
+    grades: number;
+}
+
+// The grades each student has in each course (with its sub-courses); only
+// the pairs with some: what dropping them would delete.
+export const countCourseGrades = async ({
+    schoolId,
+    personIds,
+    courseIds,
+}: ServiceArgs & { personIds: string[]; courseIds: string[] }): Promise<CourseGradeCount[]> => {
+    const response = await courseApi.post<CourseGradeCount[]>(`/${schoolId}/course-grades/count`, {
+        person_ids: personIds,
+        course_ids: courseIds,
+    });
+    return response.data;
+};

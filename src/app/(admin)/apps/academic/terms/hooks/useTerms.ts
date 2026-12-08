@@ -8,9 +8,11 @@ import { deleteTerm, getTerms } from "@/services/term.service";
 const matches = (term: TermRead, text: string) =>
     term.term_id.toLowerCase().includes(text) || (term.description ?? "").toLowerCase().includes(text);
 
-// Terms of the selected year and stage (each may be "" for all). Order:
-// newest year, stage precedence (`stageOrder`), then the term key as a number.
-export const useTerms = (stageOrder: string[], initialYear = "", initialStage = "") => {
+// Terms of the selected year and stage (each may be "" for all) that the
+// campus takes (`campusId`: its own of each stage and year, or the general
+// ones where it has none; undefined: every campus's). Order: newest year,
+// stage precedence (`stageOrder`), then the term key as a number.
+export const useTerms = (stageOrder: string[], initialYear = "", initialStage = "", campusId?: string) => {
     const [terms, setTerms] = useState<TermRead[]>([]);
     const [academicYearId, setAcademicYearId] = useState(initialYear);
     const [academicStageId, setAcademicStageId] = useState(initialStage);
@@ -24,14 +26,19 @@ export const useTerms = (stageOrder: string[], initialYear = "", initialStage = 
         try {
             setLoading(true);
             setError(null);
-            const data = await getTerms({ schoolId: getOrgConfig().schoolId, academicYearId, academicStageId });
+            const data = await getTerms({
+                schoolId: getOrgConfig().schoolId,
+                academicYearId,
+                academicStageId,
+                campusId: campusId || undefined,
+            });
             if (seq === requestSeq.current) setTerms(data);
         } catch (err) {
             if (seq === requestSeq.current) setError(getApiErrorMessage(err, "Error al cargar los periodos"));
         } finally {
             if (seq === requestSeq.current) setLoading(false);
         }
-    }, [academicYearId, academicStageId]);
+    }, [academicYearId, academicStageId, campusId]);
 
     useEffect(() => {
         load();
@@ -70,5 +77,6 @@ export const useTerms = (stageOrder: string[], initialYear = "", initialStage = 
         loading,
         error,
         removeTerm,
+        reload: load,
     };
 };

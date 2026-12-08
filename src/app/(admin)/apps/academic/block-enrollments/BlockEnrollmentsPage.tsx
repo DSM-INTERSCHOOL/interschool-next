@@ -78,7 +78,7 @@ export default function BlockEnrollmentsPage() {
         if (!yearValue && years.length > 0) setYearValue(years[0].value);
     }, [yearValue, years]);
 
-    const { programs, modalities, programYears, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
@@ -334,6 +334,8 @@ export default function BlockEnrollmentsPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
+                                    fromCatalog={fromCatalog}
+                                    gradeAsk={gradeAsk}
                                 />
                             )}
                             {ready && (

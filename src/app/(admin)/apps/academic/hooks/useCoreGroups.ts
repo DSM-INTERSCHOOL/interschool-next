@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { IAcademicGroup } from "@/interfaces/IAcademicGroup";
+import { IAcademicModality } from "@/interfaces/IAcademicModality";
+import { IAcademicProgram } from "@/interfaces/IAcademicProgram";
+import { IProgramYear } from "@/interfaces/IProgramYear";
 import { getAcademicGroups } from "@/services/academic-group.service";
 import { getAcademicModalities } from "@/services/academic-modality.service";
 import { getProgramYears } from "@/services/program-year.service";
@@ -8,6 +11,7 @@ import { getAcademicPrograms } from "@/services/academic-program.service";
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
 import { getVigentAcademicYears } from "@/services/academic-year.service";
 
+import { gradeAsks, gradeLabel, isGradeOf } from "../lib/grades";
 import { SelectOption } from "./useAcademicOptions";
 import { inCampus } from "./useCampuses";
 
@@ -53,6 +57,9 @@ export const useCoreGroups = () => {
     const [modalityKeys, setModalityKeys] = useState<Map<number, string>>(new Map());
     // The campuses (planteles) of each stage, program and modality (by core id).
     const [campusesOf, setCampusesOf] = useState<CampusesOf>(NO_CAMPUSES);
+    // The catalogs themselves, for filters offered from them (not only from
+    // the groups that exist).
+    const [catalog, setCatalog] = useState<NarrowingCatalog>(NO_CATALOG);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +85,16 @@ export const useCoreGroups = () => {
             setModalityNames(new Map(modalityRes.value.map((m) => [m.id, m.description || m.academic_modality_key])));
             setModalityKeys(new Map(modalityRes.value.map((m) => [m.id, m.academic_modality_key])));
         }
+        setCatalog({
+            stageIds: new Map(
+                stageRes.status === "fulfilled"
+                    ? stageRes.value.map((stage) => [stage.academic_stage_key, stage.id])
+                    : [],
+            ),
+            programs: programRes.status === "fulfilled" ? programRes.value : [],
+            modalities: modalityRes.status === "fulfilled" ? modalityRes.value : [],
+            programYears: yearRes.status === "fulfilled" ? yearRes.value : [],
+        });
         setCampusesOf({
             stages: new Map(
                 stageRes.status === "fulfilled" ? stageRes.value.map((stage) => [stage.id, stage.campus_ids]) : [],
@@ -110,6 +127,7 @@ export const useCoreGroups = () => {
         programKeys,
         modalityKeys,
         campusesOf,
+        catalog,
         loading,
         error,
         reload: load,
@@ -122,6 +140,15 @@ interface CampusesOf {
     modalities: Map<number, number[] | undefined>;
     programYears: Map<number, number[] | undefined>;
 }
+
+interface NarrowingCatalog {
+    stageIds: Map<string, number>; // stage key → core id
+    programs: IAcademicProgram[];
+    modalities: IAcademicModality[];
+    programYears: IProgramYear[];
+}
+
+const NO_CATALOG: NarrowingCatalog = { stageIds: new Map(), programs: [], modalities: [], programYears: [] };
 
 const NO_CAMPUSES: CampusesOf = {
     stages: new Map(),
@@ -162,12 +189,21 @@ export const groupLabel = (group: IAcademicGroup) =>
 // campus, see useCampusSelection) only the groups in that campus whose stage,
 // program, modality and grade are in it too: each select offers what the
 // ones above it leave.
+//
+// Once a stage is chosen (`fromCatalog`), program, modality and grade come
+// from the catalogs (in the campus) instead of from the groups, and the
+// grades are those of exactly what is chosen (see isGradeOf): the stage's
+// without program, the program's without modality, the modality's. With
+// none, `gradeAsk` says what to choose first.
 export const useGroupNarrowing = (
-    { allGroups, programNames, modalityNames, campusesOf }: ReturnType<typeof useCoreGroups>,
+    { allGroups, programNames, modalityNames, campusesOf, catalog }: ReturnType<typeof useCoreGroups>,
     stageKey: string,
     { programId, modalityId, programYearKey }: GroupNarrowing,
     campusFilter?: string,
 ) => {
+    const cascade = !!stageKey;
+    const chosenProgram = programId ? Number(programId) : null;
+    const chosenModality = modalityId ? Number(modalityId) : null;
     const campusGroups = useMemo(
         () =>
             campusFilter === undefined
@@ -209,12 +245,18 @@ export const useGroupNarrowing = (
     const gradeGroups = useMemo(
         () =>
             programYearKey
-                ? modalityGroups.filter((group) => group.program_year?.program_year_key === programYearKey)
+                ? modalityGroups.filter(
+                      (group) =>
+                          group.program_year?.program_year_key === programYearKey &&
+                          // the same grade key is in several programs
+                          (!cascade ||
+                              (!!group.program_year && isGradeOf(group.program_year, chosenProgram, chosenModality))),
+                  )
                 : modalityGroups,
-        [modalityGroups, programYearKey],
+        [modalityGroups, programYearKey, cascade, chosenProgram, chosenModality],
     );
 
-    const programs = useMemo(
+    const groupPrograms = useMemo(
         () =>
             uniqueOptions(
                 stageGroups
@@ -225,7 +267,7 @@ export const useGroupNarrowing = (
             ),
         [stageGroups, programNames, campusesOf, campusFilter],
     );
-    const modalities = useMemo(
+    const groupModalities = useMemo(
         () =>
             uniqueOptions(
                 programGroups
@@ -236,7 +278,7 @@ export const useGroupNarrowing = (
             ),
         [programGroups, modalityNames, campusesOf, campusFilter],
     );
-    const programYears = useMemo(
+    const groupProgramYears = useMemo(
         () =>
             uniqueOptions(
                 modalityGroups
@@ -249,6 +291,60 @@ export const useGroupNarrowing = (
             ),
         [modalityGroups],
     );
+
+    // (from the catalogs, once a stage is chosen)
+    const stageId = catalog.stageIds.get(stageKey);
+    const catalogPrograms = useMemo(
+        () =>
+            cascade
+                ? catalog.programs
+                      .filter((program) => program.academic_stage_id === stageId)
+                      .filter((program) => inCampus(program.campus_ids, campusFilter))
+                      .map((program) => ({
+                          value: String(program.id),
+                          label: programNames.get(program.id) ?? program.academic_program_key,
+                      }))
+                      .sort(byLabel)
+                : [],
+        [cascade, catalog, stageId, campusFilter, programNames],
+    );
+    const catalogModalities = useMemo(
+        () =>
+            cascade && chosenProgram != null
+                ? catalog.modalities
+                      .filter((modality) => modality.academic_program_id === chosenProgram)
+                      .filter((modality) => inCampus(modality.campus_ids, campusFilter))
+                      .map((modality) => ({
+                          value: String(modality.id),
+                          label: modalityNames.get(modality.id) ?? modality.academic_modality_key,
+                      }))
+                      .sort(byLabel)
+                : [],
+        [cascade, catalog, chosenProgram, campusFilter, modalityNames],
+    );
+    const catalogProgramYears = useMemo(
+        () =>
+            cascade
+                ? catalog.programYears
+                      .filter((year) => year.academic_stage_id === stageId)
+                      .filter((year) => inCampus(year.campus_ids, campusFilter))
+                      .filter((year) => isGradeOf(year, chosenProgram, chosenModality))
+                      .sort((a, b) => a.program_year_key.localeCompare(b.program_year_key, "es", { numeric: true }))
+                      .map((year) => ({ value: year.program_year_key, label: gradeLabel(year) }))
+                : [],
+        [cascade, catalog, stageId, campusFilter, chosenProgram, chosenModality],
+    );
+    const programs = cascade ? catalogPrograms : groupPrograms;
+    const modalities = cascade ? catalogModalities : groupModalities;
+    const programYears = cascade ? catalogProgramYears : groupProgramYears;
+    const gradeAsk = cascade
+        ? gradeAsks(
+              true,
+              programYears.length,
+              { chosen: chosenProgram != null, options: programs.length },
+              { chosen: chosenModality != null, options: modalities.length },
+          )
+        : null;
 
     // Every matching core group, sorted by stage and key.
     const matchingGroups = useMemo(
@@ -276,7 +372,16 @@ export const useGroupNarrowing = (
         [groups],
     );
 
-    return { programs, modalities, programYears, groups, matchingGroups, groupOptions };
+    return {
+        programs,
+        modalities,
+        programYears,
+        fromCatalog: cascade,
+        gradeAsk,
+        groups,
+        matchingGroups,
+        groupOptions,
+    };
 };
 
 // Every core id of a group key (see the duplicates note above).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { AppLink as Link } from "@/components/AppLink";
 import DeleteConfirmationModal from "@/components/DeleteConfirmationModal";
@@ -8,15 +8,73 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { PageTitle } from "@/components/PageTitle";
 import { getApiErrorMessage } from "@/lib/apiError";
 
+import { CampusField } from "../components/CampusField";
 import { ErrorAlert } from "../components/FormFields";
 import { Pagination } from "../components/Pagination";
+import { ToolbarSelect } from "../components/ToolbarSelect";
+import { inCampus, useCampusSelection } from "../hooks/useCampuses";
 import { CoreCatalogConfig } from "./config";
 import { cellText, useCoreCatalogList, useCoreCatalogOptions } from "./hooks";
+
+// A filter's empty choice, by its options.
+const ALL: Partial<Record<string, string>> = {
+    stages: "Todos los niveles",
+    programs: "Todos los programas",
+    modalities: "Todas las modalidades",
+};
 
 export default function CoreCatalogListPage({ config }: { config: CoreCatalogConfig }) {
     const { options, error: optionsError } = useCoreCatalogOptions(config);
     // (with a single campus, its column says nothing)
     const columns = config.columns.filter((column) => column.source !== "campuses" || options.campuses.length > 1);
+
+    // The list's filters (config.listFilters): the campus first (not asked
+    // with a single one or when the stage says it), then each select, offered
+    // once the one before is chosen and it has options in the campus.
+    const filtersOn = !!config.listFilters?.length;
+    const campus = useCampusSelection();
+    const campusFilter = filtersOn ? campus.filter : undefined;
+    const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+    const filterFields = (config.listFilters ?? [])
+        .map((name) => config.fields.find((field) => field.name === name))
+        .filter((field) => !!field?.source);
+    const filterOptions = (index: number) => {
+        const field = filterFields[index]!;
+        const parent = field.filterBy ? filterValues[field.filterBy] : undefined;
+        return options[field.source!].filter(
+            (option) => (!field.filterBy || option.parent === parent) && inCampus(option.campusIds, campusFilter),
+        );
+    };
+    const shownFilters = filterFields.filter(
+        (field, index) =>
+            index === 0 || (!!filterValues[filterFields[index - 1]!.name] && filterOptions(index).length > 0),
+    );
+    const changeFilter = (name: string, value: string) => {
+        const index = filterFields.findIndex((field) => field?.name === name);
+        const next: Record<string, string> = {};
+        filterFields.slice(0, index).forEach((field) => (next[field!.name] = filterValues[field!.name] ?? ""));
+        next[name] = value;
+        setFilterValues(next);
+        setPage(1);
+    };
+    // A virtual filter (not in the row: a modality's stage) through the field
+    // it narrows: the row's program is of that stage.
+    const matches = useCallback(
+        (row: Record<string, unknown>, name: string, value: string) => {
+            const field = config.fields.find((other) => other.name === name);
+            if (!field?.virtual) return String(row[name]) === value;
+            const child = config.fields.find((other) => other.filterBy === name);
+            if (!child?.source) return true;
+            return options[child.source].find((option) => option.value === String(row[child.name]))?.parent === value;
+        },
+        [config.fields, options],
+    );
+    const keep = useCallback(
+        (row: Record<string, unknown>) =>
+            inCampus(Array.isArray(row.campus_ids) ? (row.campus_ids as number[]) : undefined, campusFilter) &&
+            Object.entries(filterValues).every(([name, value]) => !value || matches(row, name, value)),
+        [campusFilter, filterValues, matches],
+    );
     const {
         items,
         totalItems,
@@ -30,7 +88,8 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
         loading,
         error,
         removeItem,
-    } = useCoreCatalogList(config, options);
+    } = useCoreCatalogList(config, options, filtersOn ? keep : undefined);
+    const campusPending = campusFilter === "";
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -61,7 +120,7 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                            <label className="input input-sm flex w-full items-center gap-2 sm:w-72">
+                            <label className="input input-sm flex w-full items-center gap-2 sm:w-96">
                                 <span className="iconify lucide--search text-base-content/50 size-4 shrink-0"></span>
                                 <input
                                     type="text"
@@ -87,6 +146,29 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                                 {config.newLabel}
                             </Link>
                         </div>
+
+                        {filtersOn && (
+                            <div className="mb-4 flex flex-wrap items-end gap-2">
+                                <CampusField
+                                    campus={campus}
+                                    compact
+                                    onChange={() => changeFilter(filterFields[0]!.name, "")}
+                                />
+                                {shownFilters.map((field) => {
+                                    const index = filterFields.indexOf(field);
+                                    return (
+                                        <ToolbarSelect
+                                            key={field!.name}
+                                            label={field!.label}
+                                            value={filterValues[field!.name] ?? ""}
+                                            options={filterOptions(index)}
+                                            onChange={(value) => changeFilter(field!.name, value)}
+                                            placeholder={ALL[field!.source!] ?? `Todos (${field!.label.toLowerCase()})`}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
 
                         <ErrorAlert message={deleteError} />
                         <ErrorAlert message={optionsError} />
@@ -128,7 +210,11 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                                                     <td
                                                         colSpan={columnCount}
                                                         className="text-base-content/60 py-8 text-center">
-                                                        Sin resultados para &quot;{search}&quot;
+                                                        {campusPending
+                                                            ? `Elige el plantel para ver los ${config.title.toLowerCase()}.`
+                                                            : search
+                                                              ? `Sin resultados para "${search}"`
+                                                              : "Sin registros con estos filtros"}
                                                     </td>
                                                 </tr>
                                             ) : (
@@ -138,7 +224,21 @@ export default function CoreCatalogListPage({ config }: { config: CoreCatalogCon
                                                             <td
                                                                 key={column.field}
                                                                 className={column.mono ? "font-mono text-sm" : ""}>
-                                                                {cellText(item, column.field, column.source, options)}
+                                                                {column.image ? (
+                                                                    item[column.field] ? (
+                                                                        <img
+                                                                            src={String(item[column.field])}
+                                                                            alt={`${column.label} de ${String(item[config.descriptionField] ?? "")}`}
+                                                                            className="h-8 max-w-24 object-contain"
+                                                                        />
+                                                                    ) : (
+                                                                        <span className="text-base-content/40 text-xs">
+                                                                            —
+                                                                        </span>
+                                                                    )
+                                                                ) : (
+                                                                    cellText(item, column.field, column.source, options)
+                                                                )}
                                                             </td>
                                                         ))}
                                                         <td>

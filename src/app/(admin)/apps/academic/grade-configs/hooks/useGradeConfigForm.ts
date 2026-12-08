@@ -37,7 +37,9 @@ export interface ConfigAudit {
 
 export interface RecalcState {
     gradeConfigId: string;
-    phase: "ask" | "running" | "done" | "error";
+    // after saving the config, or from its "Recalcular" button (it stays on the page)
+    source: "SAVE" | "BUTTON";
+    phase: "counting" | "ask" | "running" | "done" | "error";
     counted: GradeRecalcResult;
     result?: GradeRecalcResult;
     error?: string;
@@ -175,7 +177,7 @@ export const useGradeConfigForm = (
                     personId: userId,
                 });
                 if (counted.grades > 0) {
-                    setRecalc({ gradeConfigId: savedId, phase: "ask", counted });
+                    setRecalc({ gradeConfigId: savedId, source: "SAVE", phase: "ask", counted });
                     return;
                 }
             } catch {
@@ -199,6 +201,16 @@ export const useGradeConfigForm = (
                 personId: personId ? String(personId) : null,
             });
             setRecalc({ ...recalc, phase: "done", result });
+            if (result.recalculated)
+                setAudit(
+                    (prev) =>
+                        prev && {
+                            ...prev,
+                            recalculated: result.recalculated ?? null,
+                            recalculated_by: result.recalculated_by ?? null,
+                            recalculated_grades: result.grades,
+                        },
+                );
         } catch (err) {
             setRecalc({
                 ...recalc,
@@ -208,10 +220,36 @@ export const useGradeConfigForm = (
         }
     };
 
-    // Leaves the form (recalculated or not: the config is saved).
+    // The "Recalcular" button of a saved config: counts its grades, then asks.
+    const startRecalc = async () => {
+        if (!gradeConfigId) return;
+        const empty = { grade_config_id: gradeConfigId, courses: 0, grades: 0, students: 0, dry_run: true };
+        setRecalc({ gradeConfigId, source: "BUTTON", phase: "counting", counted: empty });
+        try {
+            const counted = await recalculateGradeConfig({
+                schoolId: getOrgConfig().schoolId,
+                gradeConfigId,
+                dryRun: true,
+                personId: personId ? String(personId) : null,
+            });
+            setRecalc({ gradeConfigId, source: "BUTTON", phase: "ask", counted });
+        } catch (err) {
+            setRecalc({
+                gradeConfigId,
+                source: "BUTTON",
+                phase: "error",
+                counted: empty,
+                error: getApiErrorMessage(err, "No se pudieron contar las calificaciones"),
+            });
+        }
+    };
+
+    // After saving: leaves the form (recalculated or not: the config is
+    // saved). From the button: stays on it.
     const finishSave = () => {
+        const source = recalc?.source;
         setRecalc(null);
-        router.push(configReturnPath(form));
+        if (source !== "BUTTON") router.push(configReturnPath(form));
     };
 
     return {
@@ -228,6 +266,7 @@ export const useGradeConfigForm = (
         handleSave,
         audit,
         recalc,
+        startRecalc,
         runRecalc,
         finishSave,
     };

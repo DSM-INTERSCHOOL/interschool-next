@@ -13,9 +13,10 @@ interface CampusFieldProps {
 }
 
 // "Plantel": the first filter of a screen (after the cycle). Not shown with a
-// single campus (it's assumed).
+// single campus (it's assumed), nor when the stage says the campus (each
+// campus has stages of its own: choosing the stage is choosing the campus).
 export function CampusField({ campus, onChange, className, compact, bare }: CampusFieldProps) {
-    if (campus.options.length <= 1) return null;
+    if (campus.options.length <= 1 || campus.byStage || campus.loading) return null;
     const change = (value: string) => {
         campus.setCampusId(value);
         onChange?.(value);

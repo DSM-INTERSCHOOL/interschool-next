@@ -7,6 +7,7 @@ import { SelectOption } from "../../hooks/useAcademicOptions";
 export interface SelectionItem {
     label: string;
     value: string;
+    wide?: boolean; // a long value (the course): several columns of the summary
 }
 
 // The label of the chosen option (the value itself when it isn't listed).
@@ -31,14 +32,15 @@ export function SelectionFrame({ collapsed, onToggle, canCollapse, items, childr
             {collapsed ? (
                 <div className="flex items-center gap-3 px-6 py-3">
                     <span className="iconify lucide--filter text-base-content/50 size-4 shrink-0"></span>
-                    {/* Own flex box: the card's body styles don't set its spacing. */}
+                    {/* Columns, so the items line up from row to row (own grid: the
+                        card's body styles don't set its spacing). */}
                     <div
-                        className="flex min-w-0 flex-1 flex-wrap items-center"
-                        style={{ columnGap: "2rem", rowGap: "0.25rem" }}>
+                        className="grid min-w-0 flex-1 grid-cols-2 items-center md:grid-cols-4 xl:grid-cols-6"
+                        style={{ columnGap: "1.5rem", rowGap: "0.25rem" }}>
                         {shown.map((item) => (
                             <span
                                 key={item.label}
-                                className="text-sm whitespace-nowrap"
+                                className={`truncate text-sm ${item.wide ? "col-span-2 xl:col-span-3" : ""}`}
                                 title={`${item.label}: ${item.value}`}>
                                 <span className="text-base-content/60">{item.label}:</span>{" "}
                                 <span className="font-medium">{item.value}</span>

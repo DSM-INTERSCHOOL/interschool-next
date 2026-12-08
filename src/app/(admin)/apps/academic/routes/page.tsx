@@ -51,6 +51,7 @@ const GROUPS: RouteGroup[] = [
             { label: "Calificaciones del alumno (ciclo → alumno)", path: `${BASE}/student-grades` },
         ],
     },
+    catalog("Planteles (core)", "campuses"),
     catalog("Niveles (core)", "stages", "198"),
     catalog("Programas (core)", "programs", "744"),
     catalog("Modalidades (core)", "modalities"),
@@ -69,8 +70,26 @@ const GROUPS: RouteGroup[] = [
             { label: "Configuración de calificaciones", path: `${BASE}/grade-configs` },
             { label: "Cierre de ciclo (historial académico)", path: `${BASE}/record-closings` },
             { label: "Actas de calificaciones (reportes)", path: `${BASE}/reports/actas` },
+            { label: "Concentrados de calificaciones (reportes)", path: `${BASE}/reports/concentrados` },
             { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
             { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
+        ],
+    },
+    {
+        title: "Formatos de impresión (reportes)",
+        routes: [
+            { label: "Lista", path: `${BASE}/reports/formats` },
+            { label: "Nuevo formato", path: `${BASE}/reports/formats/create` },
+            { label: "Ver global (ACTA_GENERICA)", path: `${BASE}/reports/formats/ACTA_GENERICA` },
+            { label: "Ver global (CONCENTRADO_GENERAL)", path: `${BASE}/reports/formats/CONCENTRADO_GENERAL` },
+            {
+                label: "Personalizar para la escuela (CONCENTRADO_GENERAL)",
+                path: `${BASE}/reports/formats/create?from=CONCENTRADO_GENERAL&customize=1`,
+            },
+            {
+                label: "Nuevo a partir de otro (ACTA_GENERICA)",
+                path: `${BASE}/reports/formats/create?from=ACTA_GENERICA`,
+            },
         ],
     },
     {

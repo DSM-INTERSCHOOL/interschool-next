@@ -2,8 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
 import { getApiErrorMessage } from "@/lib/apiError";
-import { createCoreCatalogRow, getCoreCatalogRow, updateCoreCatalogRow } from "@/services/coreCatalog.service";
+import {
+    createCoreCatalogRow,
+    getCoreCatalogRow,
+    removeCampusLogo,
+    updateCoreCatalogRow,
+    uploadCampusLogo,
+} from "@/services/coreCatalog.service";
 
+import { forgetCampuses } from "../../hooks/useCampuses";
+import { logoProblem } from "../components/LogoField";
 import { CoreCatalogConfig, CoreCatalogField } from "../config";
 import { CoreOption, CoreOptions } from "./useCoreCatalogOptions";
 
@@ -31,6 +39,9 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
     const [saveLoading, setSaveLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // the logo chosen (uploaded on save) or the saved one taken away
+    const [logoFile, setLogoFile] = useState<File | null>(null);
+    const [logoRemoved, setLogoRemoved] = useState(false);
 
     useEffect(() => {
         if (!itemId) return;
@@ -115,6 +126,19 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
         return offered;
     };
 
+    // Why a campus isn't offered: the label of the first record it hangs
+    // from that isn't in it (null: it's offered).
+    const campusBlocker = (field: CoreCatalogField, campusId: string): string | null => {
+        for (const name of field.campusesOf ?? []) {
+            const parentField = config.fields.find((other) => other.name === name);
+            const chosen = shownValues[name];
+            if (!parentField?.source || !chosen) continue;
+            const theirs = options[parentField.source].find((option) => option.value === chosen)?.campusIds;
+            if (theirs && !theirs.includes(Number(campusId))) return parentField.label;
+        }
+        return null;
+    };
+
     // A parent changed: its campuses only (and, if it has one, that one).
     useEffect(() => {
         setValues((prev) => {
@@ -136,13 +160,31 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
         });
     }, [shownValues, options]);
 
-    // With a single campus the campuses aren't asked: core ties the record
-    // to that one (on create) or leaves them as they are.
-    const isHidden = (field: CoreCatalogField) => field.kind === "campuses" && options.campuses.length <= 1;
+    // Its campuses are known once the first record it hangs from is chosen.
+    const campusesReady = (field: CoreCatalogField) => !field.campusesOf?.length || !!shownValues[field.campusesOf[0]];
+    const manyCampuses = options.campuses.length > 1;
+
+    // The campuses aren't asked with a single campus in the school (core ties
+    // the record to that one on create, or leaves them as they are), nor, on
+    // create, when the records it hangs from are in a single one: it's that
+    // one, chosen by the effect above and sent all the same (the relation is
+    // always saved). On edit they're shown, to see why no other can be added.
+    const isHidden = (field: CoreCatalogField) =>
+        field.kind === "campuses" &&
+        (!manyCampuses || (!editing && campusesReady(field) && campusOptions(field).length === 1));
+    const isSent = (field: CoreCatalogField) =>
+        field.kind !== "logo" &&
+        !field.virtual &&
+        !isLocked(field) &&
+        (!isHidden(field) || (field.kind === "campuses" && manyCampuses));
 
     const validate = (): string | null => {
+        if (logoFile) {
+            const problem = logoProblem(logoFile);
+            if (problem) return problem;
+        }
         for (const field of config.fields) {
-            if (isLocked(field) || field.virtual || isHidden(field)) continue;
+            if (field.kind === "logo" || isLocked(field) || field.virtual || isHidden(field)) continue;
             const value = (values[field.name] ?? "").trim();
             if (field.required && !value) return `${field.label} es requerido`;
             if (field.kind === "number" && value && !/^-?\d+$/.test(value))
@@ -162,11 +204,24 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
             setSaveError(null);
             const body = Object.fromEntries(
                 config.fields
-                    .filter((field) => !field.virtual && !isLocked(field) && !isHidden(field))
+                    .filter(isSent)
                     .map((field) => [field.name, toPayloadValue(field, values[field.name] ?? "")]),
             );
-            if (itemId) await updateCoreCatalogRow(config.key, itemId, body);
-            else await createCoreCatalogRow(config.key, body);
+            const saved = itemId
+                ? await updateCoreCatalogRow(config.key, itemId, body)
+                : await createCoreCatalogRow(config.key, body);
+            if (config.key === "campuses") forgetCampuses();
+            if (logoFile || logoRemoved) {
+                try {
+                    if (logoFile) await uploadCampusLogo(saved.id, logoFile);
+                    else await removeCampusLogo(saved.id);
+                } catch (err) {
+                    // the rest is saved: stay (on its edit page, if it's new) to try the logo again
+                    setSaveError(getApiErrorMessage(err, "Se guardó, pero no se pudo guardar el logo"));
+                    if (!itemId) router.replace(`${config.basePath}/${saved.id}`);
+                    return;
+                }
+            }
             router.push(config.basePath);
         } catch (err) {
             setSaveError(getApiErrorMessage(err, "Error al guardar"));
@@ -175,13 +230,28 @@ export const useCoreCatalogForm = (config: CoreCatalogConfig, options: CoreOptio
         }
     };
 
+    const chooseLogo = (file: File | null) => {
+        setLogoFile(file);
+        setSaveError(file ? logoProblem(file) : null);
+    };
+    const removeLogo = () => {
+        setLogoFile(null);
+        setLogoRemoved(true);
+    };
+
     return {
         values: shownValues,
+        logoFile,
+        logoRemoved,
+        chooseLogo,
+        removeLogo,
         setField,
         fieldOptions,
         isLocked,
         isHidden,
         campusOptions,
+        campusBlocker,
+        campusesReady,
         editing,
         loading,
         saveLoading,

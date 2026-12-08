@@ -55,13 +55,20 @@ export function EnrollCoursesModal({
     onEnroll,
 }: EnrollCoursesModalProps) {
     const campus = useCampusSelection();
+    // The campus starts at the placement's: the stage and group it names are
+    // among the options (unless the stage says the campus: nothing to set).
+    const { setCampusId } = campus;
+    const placementCampus = placement?.campus_id != null ? String(placement.campus_id) : "";
+    useEffect(() => {
+        if (placementCampus) setCampusId(placementCampus);
+    }, [placementCampus, setCampusId]);
     const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
     const defaultGroupKey = placement?.academic_group_key ?? "";
     const [stageKey, setStageKey] = useState(placement?.academic_stage_key ?? "");
     const [narrowing, setNarrowing] = useState<GroupNarrowing>(() => placementNarrowing(placement));
     const [groupKey, setGroupKey] = useState(defaultGroupKey);
-    const { programs, modalities, programYears, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
@@ -120,6 +127,7 @@ export function EnrollCoursesModal({
     };
 
     const resetToPlacement = () => {
+        if (placementCampus) setCampusId(placementCampus);
         setStageKey(placement?.academic_stage_key ?? "");
         setNarrowing(placementNarrowing(placement));
         changeGroup(defaultGroupKey);
@@ -198,6 +206,8 @@ export function EnrollCoursesModal({
                         modalities={modalities}
                         programYears={programYears}
                         onChange={changeNarrowing}
+                        fromCatalog={fromCatalog}
+                        gradeAsk={gradeAsk}
                     />
                     <SelectField
                         label="Grupo"

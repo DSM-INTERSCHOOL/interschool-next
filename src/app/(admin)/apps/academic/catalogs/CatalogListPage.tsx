@@ -27,7 +27,12 @@ export default function CatalogListPage({ config }: { config: CatalogConfig }) {
         loading,
         error,
         removeItem,
-    } = useCatalogList(config.key);
+        move,
+        moving,
+        moveError,
+    } = useCatalogList(config.key, config.orderable);
+    // the order is changed on the whole catalog, not on a search's results
+    const canMove = !!config.orderable && !search.trim() && !moving;
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -85,6 +90,19 @@ export default function CatalogListPage({ config }: { config: CatalogConfig }) {
                             </Link>
                         </div>
 
+                        {moveError && (
+                            <div className="alert alert-error mb-4">
+                                <span className="iconify lucide--alert-circle size-6"></span>
+                                <div>{moveError}</div>
+                            </div>
+                        )}
+                        {config.orderable && totalItems > 1 && (
+                            <p className="text-base-content/60 mb-2 text-sm">
+                                El orden es en el que salen en los concentrados y listas: cámbialo con las flechas
+                                {search.trim() ? " (sin búsqueda)" : ""}. Los reportes lo toman en unos minutos.
+                            </p>
+                        )}
+
                         {deleteError && (
                             <div className="alert alert-error mb-4">
                                 <span className="iconify lucide--alert-circle size-6"></span>
@@ -122,7 +140,16 @@ export default function CatalogListPage({ config }: { config: CatalogConfig }) {
                                             <tr>
                                                 <th>ID</th>
                                                 <th>Nombre</th>
-                                                <th>Índice</th>
+                                                <th>
+                                                    <span className="inline-flex items-center gap-2">
+                                                        Orden
+                                                        {moving && (
+                                                            <span
+                                                                className="loading loading-spinner loading-xs"
+                                                                title="Guardando el orden"></span>
+                                                        )}
+                                                    </span>
+                                                </th>
                                                 <th>Creación</th>
                                                 <th>Última actualización</th>
                                                 <th className="text-right">Acciones</th>
@@ -136,11 +163,43 @@ export default function CatalogListPage({ config }: { config: CatalogConfig }) {
                                                     </td>
                                                 </tr>
                                             ) : (
-                                                items.map((item) => (
+                                                items.map((item, index) => (
                                                     <tr key={item.id}>
                                                         <td className="font-mono text-sm">{item.id}</td>
                                                         <td>{item.name}</td>
-                                                        <td>{item.index || "—"}</td>
+                                                        <td>
+                                                            {config.orderable ? (
+                                                                <div className="flex items-center gap-1">
+                                                                    <span className="w-5 text-right tabular-nums">
+                                                                        {item.index || "—"}
+                                                                    </span>
+                                                                    <div className="flex items-center">
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn btn-ghost btn-xs btn-square"
+                                                                            title="Subir"
+                                                                            aria-label={`Subir ${item.name}`}
+                                                                            disabled={!canMove || index === 0}
+                                                                            onClick={() => move(item.id, -1)}>
+                                                                            <span className="iconify lucide--chevron-up size-4"></span>
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn btn-ghost btn-xs btn-square"
+                                                                            title="Bajar"
+                                                                            aria-label={`Bajar ${item.name}`}
+                                                                            disabled={
+                                                                                !canMove || index === items.length - 1
+                                                                            }
+                                                                            onClick={() => move(item.id, 1)}>
+                                                                            <span className="iconify lucide--chevron-down size-4"></span>
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                item.index || "—"
+                                                            )}
+                                                        </td>
                                                         <td className="text-base-content/70 text-sm whitespace-nowrap">
                                                             {formatDateTime(item.created)}
                                                         </td>
@@ -170,14 +229,16 @@ export default function CatalogListPage({ config }: { config: CatalogConfig }) {
                                     </table>
                                 </div>
 
-                                <Pagination
-                                    page={page}
-                                    totalPages={totalPages}
-                                    pageSize={pageSize}
-                                    loading={loading}
-                                    onPageChange={setPage}
-                                    onPageSizeChange={setPageSize}
-                                />
+                                {!config.orderable && (
+                                    <Pagination
+                                        page={page}
+                                        totalPages={totalPages}
+                                        pageSize={pageSize}
+                                        loading={loading}
+                                        onPageChange={setPage}
+                                        onPageSizeChange={setPageSize}
+                                    />
+                                )}
                             </>
                         )}
                     </div>

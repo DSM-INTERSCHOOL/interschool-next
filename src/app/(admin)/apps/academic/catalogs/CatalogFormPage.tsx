@@ -61,7 +61,7 @@ export default function CatalogFormPage({ config, itemId }: CatalogFormPageProps
 
                     <div className="form-control">
                         <label className="label">
-                            <span className="label-text">Índice</span>
+                            <span className="label-text">Orden</span>
                         </label>
                         <input
                             type="number"
@@ -69,7 +69,7 @@ export default function CatalogFormPage({ config, itemId }: CatalogFormPageProps
                             className="input input-bordered w-full"
                             value={formData.index}
                             onChange={(e) => updateFormField("index", e.target.value)}
-                            placeholder="Orden de despliegue (opcional)"
+                            placeholder="Orden en listas y reportes (opcional)"
                         />
                     </div>
 

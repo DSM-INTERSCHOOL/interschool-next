@@ -43,7 +43,12 @@ export const useStageCoverage = (academicStageId: string, curriculumId = "", cou
                         academic_year_id: courseData.academic_year_id,
                         configs: courseConfigs.own,
                     });
-                    const stageTerms = await getTerms({ schoolId, academicStageId: courseData.academic_stage_id });
+                    // the terms its group takes (its campus's own, or the general ones)
+                    const stageTerms = await getTerms({
+                        schoolId,
+                        academicStageId: courseData.academic_stage_id,
+                        groupId: courseData.group_id,
+                    });
                     if (!cancelled) setTerms(stageTerms);
                 })
                 .catch(() => undefined);
