@@ -2,7 +2,7 @@ import { GradeAttributeKey } from "@/interfaces/ICurriculumSubject";
 import { SheetStudent } from "@/interfaces/IGrade";
 import { XlsxCell, XlsxSheet, XlsxValidation, cellRef, columnIndex, columnName, readXlsx, writeXlsx } from "@/lib/xlsx";
 
-import { GRADE_COLUMNS } from "../constants";
+import { GRADE_COLUMNS, isTextColumn } from "../constants";
 import { Column, ColumnGroup } from "./columns";
 import { MarkFormat, allowedMarks, markLegend } from "./gradeFormat";
 import { ATTRIBUTE_KEYS, SheetNode } from "./sheet";
@@ -129,7 +129,7 @@ export const buildGradeFile = (input: GradeFileInput): Blob => {
                 const numeric = isNumericField(column.attribute) && isNumeric(value);
                 return {
                     value: numeric ? Number(value) : value,
-                    style: !column.editable ? "calculated" : column.attribute === "note" ? "inputText" : "input",
+                    style: !column.editable ? "calculated" : isTextColumn(column.attribute) ? "inputText" : "input",
                 };
             }),
         ]);
@@ -178,7 +178,7 @@ export const buildGradeFile = (input: GradeFileInput): Blob => {
     const main: XlsxSheet = {
         name: MAIN_SHEET,
         rows,
-        widths: [5, 14, 36, ...columns.map((column) => (column.attribute === "note" ? 30 : 14))],
+        widths: [5, 14, 36, ...columns.map((column) => (isTextColumn(column.attribute) ? 30 : 14))],
         merges,
         frozen: { rows: firstDataRow, cols: FIXED_COLUMNS },
         validations,

@@ -1,7 +1,7 @@
 // Subjects inside a curriculum (CurriculumSubject nodes in course-graph) and
 // the parent → child "HAS_CURRICULUM_SUBJECT" associations between them.
 
-export type GradeAttributeKey = "mark" | "absence" | "behavior" | "note" | "extra1" | "extra2" | "extra3";
+export type GradeAttributeKey = "mark" | "absence" | "behavior" | "note" | "feedback" | "extra1" | "extra2" | "extra3";
 
 // Relationship as the API returns it: three parallel lists.
 export interface CurriculumSubjectRelationData {

@@ -82,7 +82,8 @@ interface Props {
 }
 
 export function ReportFilterBar({ value, onChange, core, withTeacher = true }: Props) {
-    const { years } = useAcademicYearOptions();
+    // the reports are also of past years
+    const { years } = useAcademicYearOptions({ includePast: true });
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
     const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(

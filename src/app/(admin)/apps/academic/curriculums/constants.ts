@@ -54,6 +54,7 @@ export const GRADE_ATTRIBUTES = [
     { key: "absence", label: "Faltas" },
     { key: "behavior", label: "Disciplina" },
     { key: "note", label: "Nota" },
+    { key: "feedback", label: "Retroalimentación" },
     { key: "extra1", label: "Extra 1" },
     { key: "extra2", label: "Extra 2" },
     { key: "extra3", label: "Extra 3" },

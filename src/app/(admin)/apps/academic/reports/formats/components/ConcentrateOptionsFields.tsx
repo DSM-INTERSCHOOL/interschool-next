@@ -1,6 +1,6 @@
 "use client";
 
-import { Classifier, ConcentrateOptions, RoundingOperation } from "@/interfaces/IAcademicReport";
+import { Classifier, ConcentrateField, ConcentrateOptions, RoundingOperation } from "@/interfaces/IAcademicReport";
 
 import { CheckboxField, FieldShell, FormSection, SelectField } from "../../../components/FormFields";
 import { ROUNDING_OPTIONS } from "../../../grade-configs/constants";
@@ -32,6 +32,17 @@ const ROUNDED_LEVELS: { key: Classifier | "GENERAL"; label: string }[] = [
     { key: "GENERAL", label: "Promedio general" },
 ];
 
+// the fields a subject can show, in the order they're printed (the grade always)
+const SUBJECT_FIELDS: { field: ConcentrateField["field"]; label: string }[] = [
+    { field: "mark", label: "Calificación" },
+    { field: "absence", label: "Faltas" },
+    { field: "behavior", label: "Disciplina" },
+    { field: "extra1", label: "Extra 1" },
+    { field: "extra2", label: "Extra 2" },
+    { field: "extra3", label: "Extra 3" },
+];
+const MARK_COLUMN: ConcentrateField = { field: "mark", label: "Calificación", default: true };
+
 // A concentrado format's options (dataset academic.concentrate): its
 // terms, the grouping of the subjects (academy and/or category, each with
 // its average), each average's rounding (the same types as the grade
@@ -59,6 +70,20 @@ export function ConcentrateOptionsFields({ options, onChange, disabled }: Concen
                 operation: (change.operation ?? options.rounding[key].operation) as RoundingOperation,
             },
         });
+
+    // the fields each subject shows: the grade always, the others if offered
+    const fieldColumns = options.columns?.length ? options.columns : [MARK_COLUMN];
+    const fieldColumn = (field: string) => fieldColumns.find((column) => column.field === field);
+    const setFieldColumn = (field: ConcentrateField["field"], change: Partial<ConcentrateField> | null) => {
+        const current = fieldColumn(field);
+        const next = SUBJECT_FIELDS.flatMap(({ field: each, label }) => {
+            const found = fieldColumn(each);
+            if (each !== field) return found ? [found] : [];
+            if (change === null) return [];
+            return [{ ...(current ?? { field, label, default: false }), ...change }];
+        });
+        set("columns", next);
+    };
 
     // only the averages that are printed with these levels
     const rounded = ROUNDED_LEVELS.filter((level) => level.key === "GENERAL" || offered.includes(level.key));
@@ -115,6 +140,75 @@ export function ConcentrateOptionsFields({ options, onChange, disabled }: Concen
                         </FieldShell>
                     )}
                 </div>
+            </FormSection>
+
+            <FormSection title="Columnas por materia">
+                <div className="overflow-x-auto">
+                    <table className="table-sm table w-full max-w-2xl">
+                        <thead>
+                            <tr>
+                                <th>Ofrece</th>
+                                <th>Título</th>
+                                <th>Marcada al abrir</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {SUBJECT_FIELDS.map(({ field, label }) => {
+                                const column = fieldColumn(field);
+                                const mark = field === "mark";
+                                return (
+                                    <tr key={field}>
+                                        <td>
+                                            <label className="label cursor-pointer justify-start gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    className="checkbox checkbox-primary checkbox-sm"
+                                                    checked={mark || !!column}
+                                                    onChange={(e) =>
+                                                        setFieldColumn(field, e.target.checked ? {} : null)
+                                                    }
+                                                    disabled={disabled || mark}
+                                                />
+                                                <span className="label-text">{label}</span>
+                                            </label>
+                                        </td>
+                                        <td>
+                                            <input
+                                                className="input input-bordered input-sm w-full"
+                                                value={column?.label ?? (mark ? MARK_COLUMN.label : "")}
+                                                placeholder={label}
+                                                onChange={(e) => setFieldColumn(field, { label: e.target.value })}
+                                                disabled={disabled || (!mark && !column)}
+                                                aria-label={`Título: ${label}`}
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="checkbox"
+                                                className="checkbox checkbox-sm"
+                                                checked={mark || (!!column && column.default !== false)}
+                                                onChange={(e) => setFieldColumn(field, { default: e.target.checked })}
+                                                disabled={disabled || mark || !column}
+                                                aria-label={`Marcada al abrir: ${label}`}
+                                            />
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+                <CheckboxField
+                    label="Permite desplegar los subcursos (árbol completo de cada materia, sólo en Excel)"
+                    checked={options.tree_allowed !== false}
+                    onChange={(checked) => set("tree_allowed", checked)}
+                    disabled={disabled}
+                />
+                <p className="text-base-content/60 mt-1 text-xs">
+                    Con más de una, cada materia lleva una columna por campo bajo su nombre (caben menos materias por
+                    hoja). Los promedios, reprobadas y lugar son de la calificación; con las faltas se agrega el total
+                    por alumno y la suma del grupo.
+                </p>
             </FormSection>
 
             <FormSection title="Redondeo de los promedios">

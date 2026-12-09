@@ -187,6 +187,8 @@ export interface ReportGrade {
     extra2?: string | number | null;
     extra3?: string | number | null;
     note?: string | null;
+    // retroalimentación: text for the student, like the note
+    feedback?: string | null;
     // what it shows, as its course's config says (number, letter or both)
     display?: string;
     // below the passing grade of its scale

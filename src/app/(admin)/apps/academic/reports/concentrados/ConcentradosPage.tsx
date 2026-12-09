@@ -55,9 +55,15 @@ const OUTPUT_LABELS: Record<ReportOutput, { label: string; icon: string }> = {
 
 const pageKey = (page: ConcentratePage) => JSON.stringify(page.key);
 const pageTitle = (page: ConcentratePage) =>
-    [page.header.group_name || page.header.group_id, page.header.program_year_name, page.header.academic_program_name]
-        .filter(Boolean)
-        .join(" · ");
+    page.header.is_block
+        ? `Taller ${page.header.block_name || page.header.block_id} · ${page.header.group_name || page.header.group_id}`
+        : [
+              page.header.group_name || page.header.group_id,
+              page.header.program_year_name,
+              page.header.academic_program_name,
+          ]
+              .filter(Boolean)
+              .join(" · ");
 
 // Concentrados de calificaciones: a page per group with the grades of every
 // subject in columns and a row per student and term, the subjects grouped by
@@ -74,6 +80,9 @@ export default function ConcentradosPage() {
     const [terms, setTerms] = useState<TermRead[]>([]);
     const [pickedTerms, setPickedTerms] = useState<string[]>([]);
     const [classifiers, setClassifiers] = useState<Classifier[]>([]);
+    const [fields, setFields] = useState<string[]>([]);
+    // the subjects' whole trees (sub-courses): printed only in Excel
+    const [tree, setTree] = useState(false);
     const [listing, setListing] = useState<ConcentrateDataset | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -87,8 +96,12 @@ export default function ConcentradosPage() {
     const format = formats.find((item) => item.code === formatCode) ?? null;
     const options = (format?.options as unknown as ConcentrateOptions | undefined) ?? defaultOptions;
     const selection = options?.terms.selection ?? "BOTH";
-    const outputs = format?.output_formats ?? (["PDF", "XLSX", "CSV"] as ReportOutput[]);
+    const treeAllowed = options?.tree_allowed !== false;
+    const withTree = tree && treeAllowed;
+    const formatOutputs = format?.output_formats ?? (["PDF", "XLSX", "CSV"] as ReportOutput[]);
+    const outputs = withTree ? formatOutputs.filter((output) => output === "XLSX") : formatOutputs;
     const offered = options?.classifiers ?? [];
+    const offeredFields = options?.columns ?? [];
 
     useEffect(() => {
         getDatasetInfo(CONCENTRATE_DATASET)
@@ -109,7 +122,13 @@ export default function ConcentradosPage() {
 
     // a format brings its grouping by default
     useEffect(() => {
-        if (options) setClassifiers(options.classifiers_default ?? []);
+        if (!options) return;
+        setClassifiers(options.classifiers_default ?? []);
+        setFields(
+            (options.columns ?? [])
+                .filter((column) => column.field === "mark" || column.default !== false)
+                .map((column) => column.field),
+        );
     }, [options]);
 
     useEffect(() => {
@@ -159,8 +178,22 @@ export default function ConcentradosPage() {
             ...termQuery,
             // (in the format's order)
             classifiers: offered.filter((level) => classifiers.includes(level)),
+            // the fields each subject shows (the grade always)
+            ...(offeredFields.length > 1 ? { columns: fields } : {}),
+            ...(withTree ? { subcourses: "TREE" as const } : {}),
         };
-    }, [filterState, formatCode, termQuery, classifiers, offered.join(), core.programKeys, core.modalityKeys]);
+    }, [
+        withTree,
+        filterState,
+        formatCode,
+        termQuery,
+        classifiers,
+        offered.join(),
+        fields.join(),
+        offeredFields.length,
+        core.programKeys,
+        core.modalityKeys,
+    ]);
 
     const load = useCallback(
         async (quiet = false) => {
@@ -189,6 +222,8 @@ export default function ConcentradosPage() {
                           ...(page.key.group ? { group_id: page.key.group } : {}),
                           ...(page.key.program_year ? { program_year_id: page.key.program_year } : {}),
                           ...(page.key.stage ? { academic_stage_id: page.key.stage } : {}),
+                          // a block's sheet: only its block
+                          ...(page.key.block ? { course_id: page.key.block } : {}),
                       },
                   }
                 : null,
@@ -273,6 +308,11 @@ export default function ConcentradosPage() {
     const toggleClassifier = (level: Classifier) =>
         setClassifiers((current) =>
             current.includes(level) ? current.filter((item) => item !== level) : [...current, level],
+        );
+
+    const toggleField = (field: string) =>
+        setFields((current) =>
+            current.includes(field) ? current.filter((item) => item !== field) : [...current, field],
         );
 
     // how the format averages, to say it on screen
@@ -373,6 +413,43 @@ export default function ConcentradosPage() {
                                     </div>
                                 </FieldShell>
                             )}
+                            {treeAllowed && (
+                                <FieldShell
+                                    label="Subcursos"
+                                    className="md:col-span-2"
+                                    hint="Cada materia con todo su árbol (habilidades, registros...) antes de su calificación; una hoja por grupo (con el grupo de un bloque, una por taller). Sólo en Excel.">
+                                    <label className="label cursor-pointer justify-start gap-2 pt-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            className="checkbox checkbox-sm"
+                                            checked={tree}
+                                            onChange={(e) => setTree(e.target.checked)}
+                                        />
+                                        Desplegar subcursos (sólo Excel)
+                                    </label>
+                                </FieldShell>
+                            )}
+                            {offeredFields.length > 1 && (
+                                <FieldShell
+                                    label="Columnas por materia"
+                                    className="md:col-span-2"
+                                    hint="Los promedios, reprobadas y lugar son de la calificación; las faltas se suman (total por alumno y del grupo).">
+                                    <div className="flex flex-wrap gap-4 pt-2">
+                                        {offeredFields.map((column) => (
+                                            <label key={column.field} className="label cursor-pointer gap-2 text-sm">
+                                                <input
+                                                    type="checkbox"
+                                                    className="checkbox checkbox-sm"
+                                                    checked={column.field === "mark" || fields.includes(column.field)}
+                                                    disabled={column.field === "mark"}
+                                                    onChange={() => toggleField(column.field)}
+                                                />
+                                                {column.label}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </FieldShell>
+                            )}
                         </div>
                         {options && (
                             <p className="text-base-content/60 text-xs">
@@ -454,8 +531,11 @@ export default function ConcentradosPage() {
                                                     <td className="text-right">{page.students}</td>
                                                     <td className="text-right">
                                                         {
-                                                            page.columns.filter((column) => column.kind === "SUBJECT")
-                                                                .length
+                                                            page.columns.filter(
+                                                                (column) =>
+                                                                    column.kind === "SUBJECT" &&
+                                                                    (column.field ?? "mark") === "mark",
+                                                            ).length
                                                         }
                                                     </td>
                                                     <td className="text-xs">
@@ -523,7 +603,12 @@ export default function ConcentradosPage() {
                             ) : previewPage ? (
                                 <ConcentratePreview
                                     page={previewPage}
-                                    levels={preview?.classifiers.length ?? 0}
+                                    levels={
+                                        previewPage.header_levels ??
+                                        preview?.header_levels ??
+                                        preview?.classifiers.length ??
+                                        0
+                                    }
                                     ranked={!!preview?.rank}
                                 />
                             ) : (

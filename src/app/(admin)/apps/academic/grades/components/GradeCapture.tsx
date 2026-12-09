@@ -12,7 +12,7 @@ import { ErrorAlert } from "../../components/FormFields";
 import { formatDate } from "../../grade-configs/constants";
 import { ChildCourseModal } from "../../groups/components/ChildCourseModal";
 import { subjectTypeLabel } from "../../subjects/constants";
-import { DEFAULT_COLUMNS, GRADE_COLUMNS } from "../constants";
+import { DEFAULT_COLUMNS, GRADE_COLUMNS, isTextColumn } from "../constants";
 import { GradeCapture as Capture, ImportResult } from "../hooks/useGradeCapture";
 import {
     SUB_COURSE_TYPES,
@@ -44,7 +44,7 @@ const FIELDS_KEY = "academic.gradeCapture.fields";
 
 const FIELD_KEYS = GRADE_COLUMNS.map(({ key }) => key);
 
-const inputWidth = (attribute: GradeAttributeKey) => (attribute === "note" ? "w-40" : "w-16");
+const inputWidth = (attribute: GradeAttributeKey) => (isTextColumn(attribute) ? "w-40" : "w-16");
 
 // Long course names are cut to their first characters (the full name shows on hover).
 const shorten = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);

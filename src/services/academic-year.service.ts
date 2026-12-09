@@ -53,3 +53,16 @@ export const getVigentAcademicYears = async (): Promise<IAcademicYear[]> => {
   });
   return response.data;
 };
+
+/**
+ * Get all the school's academic years, past ones included (no date filter):
+ * for the screens that look back, like the reports.
+ * @returns Promise<IAcademicYear[]> - Array of academic years
+ */
+export const getAllAcademicYears = async (): Promise<IAcademicYear[]> => {
+  const { schoolId } = getOrgConfig();
+  const response = await api.get(`/${schoolId}/academic-years`, {
+    params: { limit: 1000 },
+  });
+  return response.data;
+};

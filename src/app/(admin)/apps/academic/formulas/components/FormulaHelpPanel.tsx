@@ -34,8 +34,9 @@ export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
                 <ul className="text-base-content/80 list-disc space-y-1 pl-5">
                     <li>
                         Una asignación por línea: <code>nombre = expresión</code>. Asignar <code>C</code>,{" "}
-                        <code>F</code>, <code>D</code>, <code>E1</code>–<code>E3</code> o <code>N</code> da ese campo
-                        del resultado; los campos que no se asignan quedan vacíos.
+                        <code>F</code>, <code>D</code>, <code>E1</code>–<code>E3</code>, <code>N</code> (nota) o{" "}
+                        <code>R</code> (retroalimentación) da ese campo del resultado; los campos que no se asignan
+                        quedan vacíos.
                     </li>
                     <li>
                         Campo de un periodo: <code>C__1</code>, <code>F__3</code>. Rango en el orden de los periodos:{" "}

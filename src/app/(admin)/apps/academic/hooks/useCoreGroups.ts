@@ -9,7 +9,7 @@ import { getAcademicModalities } from "@/services/academic-modality.service";
 import { getProgramYears } from "@/services/program-year.service";
 import { getAcademicPrograms } from "@/services/academic-program.service";
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
-import { getVigentAcademicYears } from "@/services/academic-year.service";
+import { getAllAcademicYears, getVigentAcademicYears } from "@/services/academic-year.service";
 
 import { gradeAsks, gradeLabel, isGradeOf } from "../lib/grades";
 import { SelectOption } from "./useAcademicOptions";
@@ -22,12 +22,14 @@ export interface YearOption extends SelectOption {
     id: number; // core id, needed by core endpoints that filter by year
 }
 
-export const useAcademicYearOptions = () => {
+// The in-force years (current and upcoming), or, with `includePast`, all of
+// them (the screens that look back, like the reports).
+export const useAcademicYearOptions = ({ includePast = false }: { includePast?: boolean } = {}) => {
     const [years, setYears] = useState<YearOption[]>([]);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        getVigentAcademicYears()
+        (includePast ? getAllAcademicYears() : getVigentAcademicYears())
             .then((data) =>
                 setYears(
                     [...data]
@@ -43,7 +45,7 @@ export const useAcademicYearOptions = () => {
                 ),
             )
             .catch(() => setError("No se pudieron cargar los ciclos escolares"));
-    }, []);
+    }, [includePast]);
 
     return { years, error };
 };

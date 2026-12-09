@@ -13,7 +13,7 @@ import { getRecalcStatus, getStudentGradeReport } from "@/services/grade.service
 
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { FieldPicker } from "../grades/components/FieldPicker";
-import { DEFAULT_COLUMNS, GRADE_COLUMNS } from "../grades/constants";
+import { DEFAULT_COLUMNS, GRADE_COLUMNS, isTextColumn } from "../grades/constants";
 import { formatValue } from "../grades/lib/sheet";
 import { useAcademicYearOptions } from "../hooks/useCoreGroups";
 import { StudentGroupEnrollment } from "../student-enrollments/components/StudentGroupEnrollment";
@@ -178,7 +178,7 @@ export default function StudentGradesPage() {
             return mark || <span className="text-base-content/30">—</span>;
         }
         const raw = grade?.[field];
-        const value = raw != null && raw !== "" ? (field === "note" ? String(raw) : formatValue(String(raw))) : "";
+        const value = raw != null && raw !== "" ? (isTextColumn(field) ? String(raw) : formatValue(String(raw))) : "";
         return value || <span className="text-base-content/30">—</span>;
     };
 
@@ -245,9 +245,9 @@ export default function StudentGradesPage() {
                             <td
                                 key={`${termKey(term.academic_stage_id, term.term_id)}-${field}`}
                                 className={`text-center whitespace-nowrap ${index === 0 ? "border-base-300 border-l" : ""} ${
-                                    field === "note" ? "max-w-60 truncate text-left text-xs font-normal" : ""
+                                    isTextColumn(field) ? "max-w-60 truncate text-left text-xs font-normal" : ""
                                 }`}
-                                title={field === "note" ? String(grade?.note ?? "") : undefined}>
+                                title={isTextColumn(field) ? String(grade?.[field] ?? "") : undefined}>
                                 {renderField(grade, field)}
                             </td>
                         ));

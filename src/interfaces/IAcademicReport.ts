@@ -254,19 +254,39 @@ export interface ConcentrateOptions {
     layout: "STUDENT_TERMS" | "TERM_STUDENTS";
     order_by: "student_name" | "student_id";
     page?: { orientation?: string };
+    /** what each subject shows (the grade always; `default`: shown unless taken out) */
+    columns?: ConcentrateField[];
+    /** whether the user can ask for the subjects' whole trees (Excel only) */
+    tree_allowed?: boolean;
+}
+
+/** A field a concentrado's subject can show (the grade, the absences...). */
+export interface ConcentrateField {
+    field: "mark" | "absence" | "behavior" | "extra1" | "extra2" | "extra3";
+    label: string;
+    default?: boolean;
 }
 
 export interface ConcentrateGroupStep {
-    level: Classifier;
+    /** SUBJECT: the subject over its fields' (or tree's) columns; with the trees, BLOCK (a taller),
+     * COURSE (a course over its children) and OWN (a course's own grade: "Curso", "Materia") */
+    level: Classifier | "SUBJECT" | "BLOCK" | "COURSE" | "OWN";
     id: string | null;
     name: string;
     order: number | null;
 }
 
-/** A column: a subject, a group's average (after its subjects) or the general average. */
+/** A column: a subject (or one of its fields), a group's average (after its
+ * subjects), the general average or a field's total (the absences). */
 export interface ConcentrateColumn {
     id: string;
-    kind: "SUBJECT" | "AVERAGE" | "GENERAL";
+    /** CHILD: a course of a subject's tree (subcourses TREE; it counts in nothing) */
+    kind: "SUBJECT" | "AVERAGE" | "GENERAL" | "TOTAL" | "CHILD";
+    course_id?: string;
+    /** CHILD: how deep in its subject's tree (1: the subject's children) */
+    depth?: number;
+    /** a subject's (or a total's) field */
+    field?: ConcentrateField["field"];
     label: string;
     name: string;
     level?: Classifier;
@@ -292,6 +312,8 @@ export interface ConcentrateRow {
     number: number;
     student_name: string | null;
     legacy_person_id: string | null;
+    /** the student's group (a block's sheet has students of every group) */
+    student_group?: string | null;
     term_id: string;
     term_kind: TermKind;
     rank: number | null;
@@ -314,11 +336,17 @@ export interface ConcentratePage {
         academic_modality_name?: string | null;
         academic_stage_id?: string | null;
         program_year_id?: string | null;
+        /** a block's (taller's) sheet */
+        is_block?: boolean;
+        block_id?: string | null;
+        block_name?: string | null;
     };
     terms: (ReportTerm & { kind: TermKind; is_final?: boolean | null })[];
     students: number;
     provisional: boolean;
     columns: ConcentrateColumn[];
+    /** the header's levels over the columns' titles */
+    header_levels?: number;
     rows?: ConcentrateRow[];
     summary?: ConcentrateSummaryRow[];
 }
@@ -330,6 +358,13 @@ export interface ConcentrateDataset {
     term_ids?: string[] | null;
     classifiers: Classifier[];
     classifiers_offered: Classifier[];
+    /** what each subject shows, and what the format offers */
+    columns?: ConcentrateField[];
+    columns_offered?: ConcentrateField[];
+    /** the header's levels over the columns' titles (the classifiers and, with several fields, the subject) */
+    header_levels?: number;
+    /** TREE: the subjects' whole trees (printed only in Excel) */
+    subcourses?: "TREE" | null;
     rounding: ConcentrateOptions["rounding"];
     average_basis: ConcentrateOptions["average_basis"];
     rank: ConcentrateOptions["rank"];

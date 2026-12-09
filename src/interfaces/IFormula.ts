@@ -12,7 +12,7 @@ export interface FormulaRead {
     name: string;
     description?: string | null;
     expression: string;
-    // The fields it gives (C, F, D, E1, E2, E3, N) and the subjects it reads.
+    // The fields it gives (C, F, D, E1, E2, E3, N, R) and the subjects it reads.
     outputs?: string[];
     external_subjects?: string[];
     created?: string | null;

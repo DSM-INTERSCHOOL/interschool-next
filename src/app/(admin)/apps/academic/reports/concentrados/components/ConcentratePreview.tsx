@@ -27,14 +27,26 @@ const pathKey = (column: ConcentrateColumn, level: number) =>
 // The headers in levels: each group's name over its columns (an academy over
 // its categories, these over their subjects), each column's title starting
 // below the groups it's under (an average right under the group it averages).
-function HeaderRows({ columns, levels, ranked }: { columns: ConcentrateColumn[]; levels: number; ranked: boolean }) {
+function HeaderRows({
+    columns,
+    levels,
+    ranked,
+    withGroup,
+}: {
+    columns: ConcentrateColumn[];
+    levels: number;
+    ranked: boolean;
+    withGroup: boolean;
+}) {
     const rows: ReactNode[][] = Array.from({ length: levels + 1 }, () => []);
     const fixed = (label: string, key: string, className = "") => (
         <th key={key} rowSpan={levels + 1} className={`align-bottom ${className}`}>
             {label}
         </th>
     );
-    rows[0].push(fixed("No.", "no"), fixed("Folio", "folio"), fixed("Alumno", "name"), fixed("Periodo", "term"));
+    rows[0].push(fixed("No.", "no"), fixed("Folio", "folio"), fixed("Alumno", "name"));
+    if (withGroup) rows[0].push(fixed("Grupo", "group"));
+    rows[0].push(fixed("Periodo", "term"));
     for (let row = 0; row <= levels; row++) {
         let i = 0;
         while (i < columns.length) {
@@ -95,6 +107,8 @@ export function ConcentratePreview({
     ranked: boolean;
 }) {
     const columns = page.columns;
+    // a block's sheet: its students of every group
+    const withGroup = !!page.header.is_block;
     const rows = page.rows ?? [];
     const terms = new Map(page.terms.map((term) => [term.term_id, term]));
     const termName = (id: string) => terms.get(id)?.description || id;
@@ -105,7 +119,7 @@ export function ConcentratePreview({
         <div className="border-base-300 rounded-box max-h-[70vh] overflow-auto border">
             <table className="table-xs table-pin-rows table">
                 <thead className="bg-base-200 text-[11px]">
-                    <HeaderRows columns={columns} levels={levels} ranked={ranked} />
+                    <HeaderRows columns={columns} levels={levels} ranked={ranked} withGroup={withGroup} />
                 </thead>
                 <tbody>
                     {rows.map((row, index) => (
@@ -115,6 +129,11 @@ export function ConcentratePreview({
                             <td className="text-right">{firstOfStudent(row, index) ? row.number : ""}</td>
                             <td>{firstOfStudent(row, index) ? row.person_id : ""}</td>
                             <td className="whitespace-nowrap">{firstOfStudent(row, index) ? row.student_name : ""}</td>
+                            {withGroup && (
+                                <td className="whitespace-nowrap">
+                                    {firstOfStudent(row, index) ? (row.student_group ?? "") : ""}
+                                </td>
+                            )}
                             <td className="whitespace-nowrap">{termName(row.term_id)}</td>
                             {columns.map((column) => {
                                 const cell = row.cells[column.id];
@@ -133,7 +152,7 @@ export function ConcentratePreview({
                     {(page.summary ?? []).map((summary) => (
                         <Fragment key={`${summary.kind}-${summary.term_id}`}>
                             <tr className="bg-primary/10 font-semibold">
-                                <td colSpan={3}>{summary.label}</td>
+                                <td colSpan={withGroup ? 4 : 3}>{summary.label}</td>
                                 <td className="whitespace-nowrap">{termName(summary.term_id)}</td>
                                 {columns.map((column) => (
                                     <td key={column.id} className="border-base-300 border-l text-center">

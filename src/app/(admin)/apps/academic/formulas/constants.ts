@@ -13,11 +13,12 @@ export const FORMULA_FIELDS: { code: string; label: string }[] = [
     { code: "E2", label: "Extra 2" },
     { code: "E3", label: "Extra 3" },
     { code: "N", label: "Nota" },
+    { code: "R", label: "Retroalimentación" },
 ];
 
 export const fieldLabel = (code: string) => FORMULA_FIELDS.find((field) => field.code === code)?.label ?? code;
 
-// Fields in the order of the grades screen (C, F, D, E1-E3, N), not in the
+// Fields in the order of the grades screen (C, F, D, E1-E3, N, R), not in the
 // order the formula assigns them.
 const FIELD_ORDER = FORMULA_FIELDS.map((field) => field.code);
 export const sortFields = (codes: string[]) =>
