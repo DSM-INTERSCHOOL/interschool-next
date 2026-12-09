@@ -9,6 +9,7 @@ import {
     AcademicReportOptions,
     ConcentrateOptions,
     DatasetInfo,
+    ReportCardOptions,
     ReportFormatRead,
     ReportOutput,
 } from "@/interfaces/IAcademicReport";
@@ -31,6 +32,7 @@ import {
 import { useAcademicOptions } from "../../hooks/useAcademicOptions";
 import { ActaOptionsFields } from "./components/ActaOptionsFields";
 import { ConcentrateOptionsFields } from "./components/ConcentrateOptionsFields";
+import { ReportCardOptionsFields } from "./components/ReportCardOptionsFields";
 import { toggle } from "./components/TermsFields";
 import {
     FormatForm,
@@ -367,6 +369,13 @@ export default function ReportFormatFormPage({ code, fromCode, customize }: Repo
                 {form.dataset === "academic.concentrate" && (
                     <ConcentrateOptionsFields
                         options={form.options as unknown as ConcentrateOptions}
+                        onChange={(options) => set("options", options as unknown as Record<string, unknown>)}
+                        disabled={readOnly}
+                    />
+                )}
+                {form.dataset === "academic.report_card" && (
+                    <ReportCardOptionsFields
+                        options={form.options as unknown as ReportCardOptions}
                         onChange={(options) => set("options", options as unknown as Record<string, unknown>)}
                         disabled={readOnly}
                     />

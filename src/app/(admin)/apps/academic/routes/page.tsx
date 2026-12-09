@@ -71,6 +71,7 @@ const GROUPS: RouteGroup[] = [
             { label: "Cierre de ciclo (historial académico)", path: `${BASE}/record-closings` },
             { label: "Actas de calificaciones (reportes)", path: `${BASE}/reports/actas` },
             { label: "Concentrados de calificaciones (reportes)", path: `${BASE}/reports/concentrados` },
+            { label: "Boletas de calificaciones (reportes)", path: `${BASE}/reports/boletas` },
             { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
             { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
         ],

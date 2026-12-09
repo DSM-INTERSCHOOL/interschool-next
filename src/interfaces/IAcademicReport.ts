@@ -95,6 +95,8 @@ export interface AcademicReportFilters {
     acta_course_id?: string;
     teacher_id?: string;
     teacher_roles?: string[];
+    /** one student (a boleta) */
+    person_id?: string;
 }
 
 /**
@@ -111,14 +113,16 @@ export interface DatasetQuery {
     /** several terms (printed as every one, only those) */
     terms?: string[] | null;
     columns?: string[] | null;
-    /** null: the subjects only */
-    subcourses?: SubcourseMode | null;
+    /** null: the subjects only (a boleta: NONE, without the format's sub-courses) */
+    subcourses?: SubcourseMode | "NONE" | null;
     /** how deep the sub-courses go (1 to 4) */
     max_level?: number;
     /** only the sub-courses of these types (subject_type; "SIN_TIPO": none) */
     subject_types?: string[] | null;
-    /** a concentrado: how its subjects are grouped (null: the format's) */
+    /** a concentrado or a boleta: how its subjects are grouped (null: the format's) */
     classifiers?: Classifier[] | null;
+    /** a boleta's print date (YYYY-MM-DD): its terms, those published by then; null: now */
+    as_of?: string | null;
 }
 
 /** A column of an acta of a course with its children (shape COLUMNS), or a course of its tree (TREE). */
@@ -371,4 +375,115 @@ export interface ConcentrateDataset {
     layout: string;
     freshness: Freshness;
     groups: ConcentratePage[];
+}
+
+// ---------------------------------------------------------------------------
+// Boletas (academic.report_card)
+
+/** A boleta format's options (report_format.options). */
+export interface ReportCardOptions {
+    /** the terms shown: those published by the print date, or every one */
+    publication: "PUBLISHED" | "ALL";
+    classifiers: Classifier[];
+    classifiers_default: Classifier[];
+    classifiers_fixed: boolean;
+    /** the sub-courses below each subject: how many levels (0: the subjects only) */
+    max_level: number;
+    max_level_fixed: boolean;
+    subject_types: string[] | null;
+    subject_label: "KEY" | "NAME";
+    /** what each term shows per subject (the grade always) */
+    columns: ConcentrateField[];
+    /** the final column: the final term's grade (published), else the average of the terms shown */
+    final: { show: boolean; label: string; fallback: "AVERAGE" | "NONE" };
+    averages: { section: boolean; general: boolean };
+    rounding: Record<"FINAL" | "SECTION" | "GENERAL", RoundingRule>;
+    only_in_aggregation: boolean;
+    /** each term's comments, by subject (field null: none) */
+    comments: { field: "feedback" | "note" | null; label: string };
+    order_by: "student_name" | "student_id";
+    page: {
+        orientation: "PORTRAIT" | "LANDSCAPE";
+        signatures: { label: string; name?: string | null }[];
+        stub: boolean;
+        subtitle?: string | null;
+    };
+}
+
+export interface ReportCardTerm {
+    term_id: string;
+    description: string;
+    order: number | null;
+    type: string | null;
+    kind: TermKind;
+    is_final?: boolean | null;
+    parent_term_id: string | null;
+    publication_time: string | null;
+    published: boolean;
+    shown: boolean;
+    status: "CERRADO" | "PROVISIONAL";
+}
+
+export interface ReportCardColumn {
+    id: string;
+    /** TERM: a term's grade (or field); FINAL: the final column; TOTAL: the absences' total */
+    kind: "TERM" | "FINAL" | "TOTAL";
+    term_id?: string | null;
+    field: ConcentrateField["field"];
+    label: string;
+    term_kind?: TermKind;
+    /** PARENT_TERM: a term over its sub-terms; TERM: a term over its fields */
+    groups: { level: "PARENT_TERM" | "TERM"; id: string; name: string }[];
+}
+
+export interface ReportCardRow {
+    kind: "SECTION" | "SUBJECT" | "COURSE" | "SECTION_AVERAGE" | "GENERAL_AVERAGE";
+    label: string;
+    depth: number;
+    course_id?: string;
+    subject_type?: string | null;
+    level?: Classifier;
+    counts?: boolean;
+    cells: Record<
+        string,
+        { text: string; value: number | null; failed?: boolean; source?: "RECORD" | "COMPUTED" | null }
+    >;
+}
+
+export interface ReportCard {
+    key: { person: string; group: string | null };
+    header: ReportGroup["header"] & {
+        person_id: string;
+        legacy_person_id?: string | null;
+        student_name: string | null;
+        number: number;
+        student_group?: string | null;
+        program_year_name?: string | null;
+    };
+    terms: ReportCardTerm[];
+    provisional: boolean;
+    columns: ReportCardColumn[];
+    header_levels: number;
+    rows?: ReportCardRow[];
+    comments?: { term_id: string; description: string; items: { subject: string; text: string }[] }[];
+    general?: { text: string; value: number | null } | null;
+}
+
+export interface ReportCardDataset {
+    dataset: string;
+    format: { code: string; name: string; template: string; output_formats: ReportOutput[] } | null;
+    as_of: string;
+    publication: ReportCardOptions["publication"];
+    classifiers: Classifier[];
+    classifiers_offered: Classifier[];
+    columns: ConcentrateField[];
+    columns_offered: ConcentrateField[];
+    max_level: number;
+    max_level_fixed: boolean;
+    final: ReportCardOptions["final"];
+    rounding: ReportCardOptions["rounding"];
+    comments: ReportCardOptions["comments"];
+    header_levels: number;
+    freshness: Freshness;
+    groups: ReportCard[];
 }

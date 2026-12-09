@@ -20,6 +20,12 @@ export const REPORT_TYPES: { value: string; label: string; dataset: string; temp
         dataset: "academic.concentrate",
         template: "academic/concentrados/ConcentradoGeneral",
     },
+    {
+        value: "BOLETA",
+        label: "Boleta de calificaciones",
+        dataset: "academic.report_card",
+        template: "academic/boletas/BoletaGenerica",
+    },
 ];
 
 export const reportTypeLabel = (value: string) => REPORT_TYPES.find((type) => type.value === value)?.label ?? value;

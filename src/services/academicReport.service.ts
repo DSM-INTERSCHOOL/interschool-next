@@ -3,6 +3,7 @@ import {
     ConcentrateDataset,
     DatasetInfo,
     DatasetQuery,
+    ReportCardDataset,
     ReportFormat,
     ReportFormatInput,
     ReportFormatRead,
@@ -110,6 +111,18 @@ export const getConcentrateDataset = async (query: DatasetQuery, includeRows = t
     return response.data;
 };
 
+export const REPORT_CARD_DATASET = "academic.report_card";
+
+// Boletas: one per student, with their rows or without them (to list them).
+export const getReportCardDataset = async (query: DatasetQuery, includeRows = true): Promise<ReportCardDataset> => {
+    const response = await api.post<ReportCardDataset>(
+        `${schoolPath()}/reports/datasets/${REPORT_CARD_DATASET}`,
+        clean(query),
+        { params: { include_rows: includeRows } },
+    );
+    return response.data;
+};
+
 const fileNameOf = (disposition: string | undefined, fallback: string) =>
     /filename="?([^";]+)"?/.exec(disposition ?? "")?.[1] ?? fallback;
 
@@ -130,7 +143,7 @@ export const printAcademicReport = async (query: DatasetQuery, output: ReportOut
         link.href = url;
         link.download = fileNameOf(
             response.headers["content-disposition"],
-            `${dataset === CONCENTRATE_DATASET ? "concentrado" : "acta"}.${output.toLowerCase()}`,
+            `${dataset === CONCENTRATE_DATASET ? "concentrado" : dataset === REPORT_CARD_DATASET ? "boletas" : "acta"}.${output.toLowerCase()}`,
         );
         link.click();
     }
