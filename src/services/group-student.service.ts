@@ -73,9 +73,13 @@ export interface CoreCampus {
     name: string;
 }
 
-export const getCampuses = async (): Promise<CoreCampus[]> => {
+// The campuses the user has access to (all of them when the school has one);
+// with `all`, every campus (the catalog forms, that link records to them).
+export const getCampuses = async ({ all = false }: { all?: boolean } = {}): Promise<CoreCampus[]> => {
     const { schoolId } = getOrgConfig();
-    const response = await api.get<CoreCampus[]>(`/${schoolId}/campuses`);
+    const response = await api.get<CoreCampus[]>(`/${schoolId}/campuses`, {
+        params: all ? undefined : { filter_by_user_access_scope: true },
+    });
     return response.data;
 };
 

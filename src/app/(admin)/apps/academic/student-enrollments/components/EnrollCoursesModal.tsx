@@ -68,11 +68,12 @@ export function EnrollCoursesModal({
     const [stageKey, setStageKey] = useState(placement?.academic_stage_key ?? "");
     const [narrowing, setNarrowing] = useState<GroupNarrowing>(() => placementNarrowing(placement));
     const [groupKey, setGroupKey] = useState(defaultGroupKey);
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
         campus.filter,
+        (taken) => setNarrowing((prev) => ({ ...prev, ...taken })),
     );
     const [courses, setCourses] = useState<CourseTreeNode[]>([]);
     const [loading, setLoading] = useState(false);
@@ -206,7 +207,6 @@ export function EnrollCoursesModal({
                         modalities={modalities}
                         programYears={programYears}
                         onChange={changeNarrowing}
-                        fromCatalog={fromCatalog}
                         gradeAsk={gradeAsk}
                     />
                     <SelectField

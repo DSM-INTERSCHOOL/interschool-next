@@ -60,7 +60,7 @@ export const useCoreCatalogOptions = (config: CoreCatalogConfig) => {
                     sourcesKey.split(",").map(async (name) => {
                         const source = name as OptionSource;
                         if (source === "campuses") {
-                            const campuses = await getCampuses();
+                            const campuses = await getCampuses({ all: true });
                             loaded.campuses = campuses.map((campus) => ({
                                 value: String(campus.id),
                                 label: label(campus.campus_key, campus.name),

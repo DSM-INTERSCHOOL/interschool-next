@@ -62,11 +62,12 @@ export const useGradeFilters = (campusFilter?: string) => {
     const [error, setError] = useState<string | null>(null);
 
     const { academicYearId, academicStageId, groupId } = selection;
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         academicStageId,
         selection,
         campusFilter,
+        (taken) => setSelection((prev) => ({ ...prev, ...taken })),
     );
 
     useEffect(() => {
@@ -155,7 +156,6 @@ export const useGradeFilters = (campusFilter?: string) => {
         programs,
         modalities,
         programYears,
-        fromCatalog,
         gradeAsk,
         groups: groupOptions,
         courseOptions,

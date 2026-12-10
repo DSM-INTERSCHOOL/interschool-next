@@ -47,11 +47,12 @@ export default function GroupsListPage() {
     const [actionError, setActionError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
 
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
         campus.filter,
+        (taken) => setNarrowing((prev) => ({ ...prev, ...taken })),
     );
 
     const handleSaved = async (text: string) => {
@@ -155,7 +156,6 @@ export default function GroupsListPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
-                                    fromCatalog={fromCatalog}
                                     gradeAsk={gradeAsk}
                                     compact
                                 />

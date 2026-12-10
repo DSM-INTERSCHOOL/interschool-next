@@ -12,17 +12,26 @@ import { SelectOption } from "./useAcademicOptions";
 // or more of them. With a single campus it's assumed everywhere: no screen
 // asks for it.
 
-const loaded = new Map<string, Promise<CoreCampus[]>>();
+interface LoadedCampuses {
+    // those the user has access to
+    campuses: CoreCampus[];
+    // whether the school has a single campus (then everything is in it)
+    schoolSingle: boolean;
+}
+
+const loaded = new Map<string, Promise<LoadedCampuses>>();
 
 // Read once per school (every filter screen asks for them).
-export const loadCampuses = (): Promise<CoreCampus[]> => {
+export const loadCampuses = (): Promise<LoadedCampuses> => {
     const { schoolId } = getOrgConfig();
     const key = String(schoolId);
     if (!loaded.has(key)) {
-        const request = getCampuses().catch((error) => {
-            loaded.delete(key);
-            throw error;
-        });
+        const request = Promise.all([getCampuses(), getCampuses({ all: true })])
+            .then(([campuses, all]) => ({ campuses, schoolSingle: all.length === 1 }))
+            .catch((error) => {
+                loaded.delete(key);
+                throw error;
+            });
         loaded.set(key, request);
     }
     return loaded.get(key)!;
@@ -55,13 +64,20 @@ export const campusLabel = (campus: CoreCampus) =>
 
 export const useCampuses = () => {
     const [campuses, setCampuses] = useState<CoreCampus[]>([]);
+    const [schoolSingle, setSchoolSingle] = useState(false);
+    const [read, setRead] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
         loadCampuses()
-            .then((found) => !cancelled && setCampuses(found))
+            .then((found) => {
+                if (cancelled) return;
+                setCampuses(found.campuses);
+                setSchoolSingle(found.schoolSingle);
+                setRead(true);
+            })
             .catch(() => !cancelled && setError("No se pudieron cargar los planteles"))
             .finally(() => !cancelled && setLoading(false));
         return () => {
@@ -73,7 +89,8 @@ export const useCampuses = () => {
         () => campuses.map((campus) => ({ value: String(campus.id), label: campusLabel(campus) })),
         [campuses],
     );
-    return { campuses, options, loading, error, single: campuses.length === 1 };
+    // (`read`: false when they couldn't be read)
+    return { campuses, options, loading, error, single: campuses.length === 1, schoolSingle, read };
 };
 
 /**
@@ -87,11 +104,15 @@ export const useCampuses = () => {
  * stage is offered and its campus is the stage's (`campusOfStage`).
  *
  * `filter` is what the options are narrowed by: the campus id, "" while none
- * is chosen (nothing is offered) or undefined when the school's campuses
- * couldn't be read or the stage says the campus (nothing is narrowed).
+ * is chosen (nothing is offered) or undefined when the school has a single
+ * campus (every stage is assumed in it, linked or not), its campuses couldn't
+ * be read or the stage says the campus (nothing is narrowed).
+ *
+ * The campuses are those the user has access to (all of them when the school
+ * has one, see getCampuses).
  */
 export const useCampusSelection = () => {
-    const { campuses, options, loading: campusesLoading, error, single } = useCampuses();
+    const { campuses, options, loading: campusesLoading, error, single, schoolSingle, read } = useCampuses();
     const [chosen, setChosen] = useState("");
     // stage key → its campus, when every stage is in a single one (null: not so)
     const [stageCampus, setStageCampus] = useState<Map<string, string> | null>(null);
@@ -128,8 +149,17 @@ export const useCampusSelection = () => {
         [single, campusId, stageCampus],
     );
 
-    const filter: string | undefined =
-        campuses.length === 0 ? (loading ? "" : undefined) : loading ? "" : byStage ? undefined : campusId;
+    // (with no campus the user has access to: nothing; when they couldn't
+    // be read: nothing is narrowed)
+    const filter: string | undefined = loading
+        ? ""
+        : campuses.length === 0
+          ? read
+              ? ""
+              : undefined
+          : schoolSingle || byStage
+            ? undefined
+            : campusId;
     return { campuses, options, campusId, setCampusId, single, loading, error, filter, byStage, campusOfStage };
 };
 

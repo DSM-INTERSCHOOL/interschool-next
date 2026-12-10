@@ -56,11 +56,12 @@ export default function CourseClonesPage() {
     const [progress, setProgress] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
 
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
         campus.filter,
+        (taken) => setNarrowing((prev) => ({ ...prev, ...taken })),
     );
 
     // One row per group key (course-graph keys groups by it).
@@ -214,9 +215,7 @@ export default function CourseClonesPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
-                                    fromCatalog={fromCatalog}
                                     gradeAsk={gradeAsk}
-                                    minOptions={1}
                                 />
                             )}
                             <div className="form-control">

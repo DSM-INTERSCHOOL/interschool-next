@@ -26,7 +26,6 @@ export default function GradesPage() {
         programs,
         modalities,
         programYears,
-        fromCatalog,
         gradeAsk,
         groups,
         courseOptions,
@@ -120,8 +119,6 @@ export default function GradesPage() {
                                 modalities={modalities}
                                 programYears={programYears}
                                 onChange={changeField}
-                                minOptions={1}
-                                fromCatalog={fromCatalog}
                                 gradeAsk={gradeAsk}
                             />
                         )}

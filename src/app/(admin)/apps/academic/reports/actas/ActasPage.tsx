@@ -182,8 +182,8 @@ export default function ActasPage() {
     const severalTerms = termQuery?.term === ALL_TERMS || !!termQuery?.terms;
 
     const query = useMemo<DatasetQuery | null>(() => {
-        // (with several campuses, one chosen first)
-        if (!yearKey || filterState.campusId === "" || !termQuery || columns.length === 0) return null;
+        // (with several campuses, one chosen first; the stage, always)
+        if (!yearKey || filterState.campusId === "" || !stageKey || !termQuery || columns.length === 0) return null;
         return {
             filters: toFilters(filterState),
             format_code: formatCode || null,
@@ -342,7 +342,7 @@ export default function ActasPage() {
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body gap-4">
                         <ErrorAlert message={core.error} />
-                        <ReportFilterBar value={filterState} onChange={setFilterState} core={core} />
+                        <ReportFilterBar value={filterState} onChange={setFilterState} core={core} stageRequired />
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                             <SelectField
                                 label="Formato"

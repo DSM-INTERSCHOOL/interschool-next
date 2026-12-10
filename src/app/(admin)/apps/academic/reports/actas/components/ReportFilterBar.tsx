@@ -79,18 +79,21 @@ interface Props {
     core: ReturnType<typeof useCoreGroups>;
     // the teacher filter (not in a concentrado: every subject of the group)
     withTeacher?: boolean;
+    // the stage must be chosen (no "all the stages": a report of one stage)
+    stageRequired?: boolean;
 }
 
-export function ReportFilterBar({ value, onChange, core, withTeacher = true }: Props) {
+export function ReportFilterBar({ value, onChange, core, withTeacher = true, stageRequired = false }: Props) {
     // the reports are also of past years
     const { years, defaultYear, onYearChange } = useAcademicYearOptions({ includePast: true, keep: value.yearKey });
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, groupOptions } = useGroupNarrowing(
         core,
         value.stageKey,
         value,
         campus.filter,
+        (taken) => onChange({ ...value, ...taken }),
     );
     const [teachers, setTeachers] = useState<StageTeacher[]>([]);
 
@@ -150,7 +153,8 @@ export function ReportFilterBar({ value, onChange, core, withTeacher = true }: P
                 value={value.stageKey}
                 options={stages}
                 onChange={(next) => set("stageKey", next)}
-                placeholder="Todos"
+                placeholder={stageRequired ? "Selecciona" : "Todos"}
+                hint={stageRequired && !value.stageKey ? "Elige el nivel del reporte." : undefined}
             />
             <GroupNarrowingFields
                 values={value}
@@ -158,7 +162,6 @@ export function ReportFilterBar({ value, onChange, core, withTeacher = true }: P
                 modalities={modalities}
                 programYears={programYears}
                 onChange={set}
-                fromCatalog={fromCatalog}
                 gradeAsk={gradeAsk}
             />
             <SelectField

@@ -70,11 +70,12 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
     const [checking, setChecking] = useState(false);
     const [checkError, setCheckError] = useState<string | null>(null);
 
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, groupOptions } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
         campus.filter,
+        (taken) => setNarrowing((prev) => ({ ...prev, ...taken })),
     );
 
     // Default to the most recent academic year.
@@ -225,7 +226,6 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
-                                    fromCatalog={fromCatalog}
                                     gradeAsk={gradeAsk}
                                 />
                                 <SelectField

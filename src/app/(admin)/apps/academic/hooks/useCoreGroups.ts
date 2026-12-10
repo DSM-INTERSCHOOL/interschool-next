@@ -204,127 +204,52 @@ export const NARROWING_DEPENDENTS: Record<keyof GroupNarrowing, (keyof GroupNarr
 
 const byLabel = (a: SelectOption, b: SelectOption) => a.label.localeCompare(b.label, "es", { numeric: true });
 
-const uniqueOptions = (options: SelectOption[]) =>
-    options.filter((option, i, list) => list.findIndex((o) => o.value === option.value) === i).sort(byLabel);
-
 export const groupLabel = (group: IAcademicGroup) =>
     group.label && group.label !== group.academic_group_key
         ? `${group.academic_group_key} — ${group.label}`
         : group.academic_group_key;
 
-// Program, modality and grade only narrow the group list. Each offers the
-// values found in the groups that pass the filters above it; screens hide a
-// filter with fewer than two values, since it would not narrow anything.
-// An empty stage key means every stage. With `campusFilter` (the screen's
-// campus, see useCampusSelection) only the groups in that campus whose stage,
-// program, modality and grade are in it too: each select offers what the
-// ones above it leave.
+// The cascade below the stage. The campus gives the stages (see
+// useAcademicOptions; the user's, see getAcademicStages); the stage gives its
+// programs, and its grades and groups without a program; the program its
+// modalities, and its grades and groups without a modality; the modality its
+// grades and groups; the grade its groups. Programs, modalities and grades
+// come from the catalogs (in the campus), once a stage is chosen; with none,
+// nothing below it is offered and the groups are those of every stage offered
+// (`stageKey` ""), in the campus.
 //
-// Once a stage is chosen (`fromCatalog`), program, modality and grade come
-// from the catalogs (in the campus) instead of from the groups, and the
-// grades are those of exactly what is chosen (see isGradeOf): the stage's
-// without program, the program's without modality, the modality's. With
-// none, `gradeAsk` says what to choose first.
+// A select with a single option takes it: `values` are the ones chosen with
+// those, and `assume` (optional) puts them in the screen's state, so what the
+// screen asks for has them too. With no grade, `gradeAsk` says what to choose
+// first.
 export const useGroupNarrowing = (
     { allGroups, programNames, modalityNames, campusesOf, catalog }: ReturnType<typeof useCoreGroups>,
     stageKey: string,
-    { programId, modalityId, programYearKey }: GroupNarrowing,
+    chosen: GroupNarrowing,
     campusFilter?: string,
+    assume?: (values: Partial<GroupNarrowing>) => void,
 ) => {
     const cascade = !!stageKey;
-    const chosenProgram = programId ? Number(programId) : null;
-    const chosenModality = modalityId ? Number(modalityId) : null;
-    const campusGroups = useMemo(
-        () =>
-            campusFilter === undefined
-                ? allGroups
-                : allGroups.filter((group) => {
-                      const of = (map: Map<number, number[] | undefined>, id: number | null | undefined) =>
-                          id == null ? true : inCampus(map.get(id), campusFilter);
-                      return (
-                          inCampus(group.campus_ids, campusFilter) &&
-                          of(campusesOf.stages, group.academic_stage_id) &&
-                          of(campusesOf.programYears, group.program_year_id) &&
-                          of(campusesOf.programs, group.program_year?.academic_program_id) &&
-                          of(campusesOf.modalities, group.program_year?.academic_modality_id)
-                      );
-                  }),
-        [allGroups, campusesOf, campusFilter],
-    );
-    const stageGroups = useMemo(
-        () =>
-            stageKey
-                ? campusGroups.filter((group) => group.academic_stage?.academic_stage_key === stageKey)
-                : campusGroups,
-        [campusGroups, stageKey],
-    );
-    const programGroups = useMemo(
-        () =>
-            programId
-                ? stageGroups.filter((group) => String(group.program_year?.academic_program_id) === programId)
-                : stageGroups,
-        [stageGroups, programId],
-    );
-    const modalityGroups = useMemo(
-        () =>
-            modalityId
-                ? programGroups.filter((group) => String(group.program_year?.academic_modality_id) === modalityId)
-                : programGroups,
-        [programGroups, modalityId],
-    );
-    const gradeGroups = useMemo(
-        () =>
-            programYearKey
-                ? modalityGroups.filter(
-                      (group) =>
-                          group.program_year?.program_year_key === programYearKey &&
-                          // the same grade key is in several programs
-                          (!cascade ||
-                              (!!group.program_year && isGradeOf(group.program_year, chosenProgram, chosenModality))),
-                  )
-                : modalityGroups,
-        [modalityGroups, programYearKey, cascade, chosenProgram, chosenModality],
-    );
-
-    const groupPrograms = useMemo(
-        () =>
-            uniqueOptions(
-                stageGroups
-                    .map((group) => group.program_year?.academic_program_id)
-                    .filter((id): id is number => id != null)
-                    .filter((id) => inCampus(campusesOf.programs.get(id), campusFilter))
-                    .map((id) => ({ value: String(id), label: programNames.get(id) ?? String(id) })),
-            ),
-        [stageGroups, programNames, campusesOf, campusFilter],
-    );
-    const groupModalities = useMemo(
-        () =>
-            uniqueOptions(
-                programGroups
-                    .map((group) => group.program_year?.academic_modality_id)
-                    .filter((id): id is number => id != null)
-                    .filter((id) => inCampus(campusesOf.modalities.get(id), campusFilter))
-                    .map((id) => ({ value: String(id), label: modalityNames.get(id) ?? String(id) })),
-            ),
-        [programGroups, modalityNames, campusesOf, campusFilter],
-    );
-    const groupProgramYears = useMemo(
-        () =>
-            uniqueOptions(
-                modalityGroups
-                    .map((group) => group.program_year)
-                    .filter((year) => !!year?.program_year_key)
-                    .map((year) => ({
-                        value: year.program_year_key,
-                        label: year.description || year.program_year_key,
-                    })),
-            ),
-        [modalityGroups],
-    );
-
-    // (from the catalogs, once a stage is chosen)
     const stageId = catalog.stageIds.get(stageKey);
-    const catalogPrograms = useMemo(
+
+    // the groups of the stages offered, in the campus
+    const campusGroups = useMemo(() => {
+        const stages = new Set(catalog.stageIds.values());
+        const of = (map: Map<number, number[] | undefined>, id: number | null | undefined) =>
+            id == null ? true : inCampus(map.get(id), campusFilter);
+        return allGroups.filter(
+            (group) =>
+                stages.has(group.academic_stage_id ?? group.program_year?.academic_stage_id) &&
+                (campusFilter === undefined ||
+                    (inCampus(group.campus_ids, campusFilter) &&
+                        of(campusesOf.stages, group.academic_stage_id) &&
+                        of(campusesOf.programYears, group.program_year_id) &&
+                        of(campusesOf.programs, group.program_year?.academic_program_id) &&
+                        of(campusesOf.modalities, group.program_year?.academic_modality_id))),
+        );
+    }, [allGroups, catalog, campusesOf, campusFilter]);
+
+    const programs = useMemo<SelectOption[]>(
         () =>
             cascade
                 ? catalog.programs
@@ -338,11 +263,13 @@ export const useGroupNarrowing = (
                 : [],
         [cascade, catalog, stageId, campusFilter, programNames],
     );
-    const catalogModalities = useMemo(
+    const programId = chosen.programId || onlyOne(programs);
+
+    const modalities = useMemo<SelectOption[]>(
         () =>
-            cascade && chosenProgram != null
+            cascade && programId
                 ? catalog.modalities
-                      .filter((modality) => modality.academic_program_id === chosenProgram)
+                      .filter((modality) => String(modality.academic_program_id) === programId)
                       .filter((modality) => inCampus(modality.campus_ids, campusFilter))
                       .map((modality) => ({
                           value: String(modality.id),
@@ -350,9 +277,13 @@ export const useGroupNarrowing = (
                       }))
                       .sort(byLabel)
                 : [],
-        [cascade, catalog, chosenProgram, campusFilter, modalityNames],
+        [cascade, catalog, programId, campusFilter, modalityNames],
     );
-    const catalogProgramYears = useMemo(
+    const modalityId = chosen.modalityId || onlyOne(modalities);
+
+    const chosenProgram = programId ? Number(programId) : null;
+    const chosenModality = modalityId ? Number(modalityId) : null;
+    const programYears = useMemo<SelectOption[]>(
         () =>
             cascade
                 ? catalog.programYears
@@ -364,17 +295,40 @@ export const useGroupNarrowing = (
                 : [],
         [cascade, catalog, stageId, campusFilter, chosenProgram, chosenModality],
     );
-    const programs = cascade ? catalogPrograms : groupPrograms;
-    const modalities = cascade ? catalogModalities : groupModalities;
-    const programYears = cascade ? catalogProgramYears : groupProgramYears;
-    const gradeAsk = cascade
-        ? gradeAsks(
-              true,
-              programYears.length,
-              { chosen: chosenProgram != null, options: programs.length },
-              { chosen: chosenModality != null, options: modalities.length },
-          )
-        : null;
+    const programYearKey = chosen.programYearKey || onlyOne(programYears);
+
+    const gradeAsk = gradeAsks(
+        cascade,
+        programYears.length,
+        { chosen: chosenProgram != null, options: programs.length },
+        { chosen: chosenModality != null, options: modalities.length },
+    );
+
+    // the single options, into the screen's state
+    useEffect(() => {
+        if (!assume) return;
+        const taken: Partial<GroupNarrowing> = {};
+        if (!chosen.programId && programId) taken.programId = programId;
+        if (!chosen.modalityId && modalityId) taken.modalityId = modalityId;
+        if (!chosen.programYearKey && programYearKey) taken.programYearKey = programYearKey;
+        if (Object.keys(taken).length > 0) assume(taken);
+    }, [assume, chosen.programId, chosen.modalityId, chosen.programYearKey, programId, modalityId, programYearKey]);
+
+    // the stage's groups of exactly what is chosen (the grades of it, see
+    // isGradeOf), of the grade when one is
+    const gradeGroups = useMemo(
+        () =>
+            cascade
+                ? campusGroups.filter(
+                      (group) =>
+                          (group.academic_stage_id ?? group.program_year?.academic_stage_id) === stageId &&
+                          !!group.program_year &&
+                          isGradeOf(group.program_year, chosenProgram, chosenModality) &&
+                          (!programYearKey || group.program_year.program_year_key === programYearKey),
+                  )
+                : campusGroups,
+        [campusGroups, cascade, stageId, chosenProgram, chosenModality, programYearKey],
+    );
 
     // Every matching core group, sorted by stage and key.
     const matchingGroups = useMemo(
@@ -402,10 +356,16 @@ export const useGroupNarrowing = (
         [groups],
     );
 
+    const values = useMemo<GroupNarrowing>(
+        () => ({ programId, modalityId, programYearKey }),
+        [programId, modalityId, programYearKey],
+    );
+
     return {
         programs,
         modalities,
         programYears,
+        values,
         fromCatalog: cascade,
         gradeAsk,
         groups,
@@ -413,6 +373,9 @@ export const useGroupNarrowing = (
         groupOptions,
     };
 };
+
+// the value of a select with a single option ("" otherwise)
+const onlyOne = (options: SelectOption[]) => (options.length === 1 ? options[0].value : "");
 
 // Every core id of a group key (see the duplicates note above).
 export const groupIdsByKey = (allGroups: IAcademicGroup[], groupKey: string) =>

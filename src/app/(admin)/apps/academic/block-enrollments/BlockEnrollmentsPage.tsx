@@ -78,11 +78,12 @@ export default function BlockEnrollmentsPage() {
         if (!yearValue && defaultYear) setYearValue(defaultYear);
     }, [yearValue, defaultYear]);
 
-    const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
+    const { programs, modalities, programYears, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,
         stageKey,
         narrowing,
         campus.filter,
+        (taken) => setNarrowing((prev) => ({ ...prev, ...taken })),
     );
 
     const load = useCallback(async () => {
@@ -134,12 +135,12 @@ export default function BlockEnrollmentsPage() {
 
     const rows = useMemo(() => [...(data?.rows ?? [])].sort(byFilters), [data]);
 
-    // Program, modality and grade narrow the groups (of the core).
+    // The groups of what is chosen below the stage (of the core; see
+    // useGroupNarrowing: with no program, those without one).
     const narrowed = useMemo(() => {
-        if (!narrowing.programId && !narrowing.modalityId && !narrowing.programYearKey) return rows;
         const keys = new Set(matchingGroups.map((group) => group.academic_group_key));
         return rows.filter((row) => keys.has(row.course.group_id));
-    }, [rows, narrowing, matchingGroups]);
+    }, [rows, matchingGroups]);
 
     const groupOptions = useMemo(
         () =>
@@ -334,7 +335,6 @@ export default function BlockEnrollmentsPage() {
                                     modalities={modalities}
                                     programYears={programYears}
                                     onChange={changeNarrowing}
-                                    fromCatalog={fromCatalog}
                                     gradeAsk={gradeAsk}
                                 />
                             )}
