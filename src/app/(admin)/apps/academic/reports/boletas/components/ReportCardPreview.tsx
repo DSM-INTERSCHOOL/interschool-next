@@ -73,7 +73,7 @@ function HeaderRows({ columns, levels }: { columns: ReportCardColumn[]; levels: 
 
 // A boleta as it's printed: the subjects in rows (grouped, the sub-courses
 // indented below their subject, the groups' averages and the general one),
-// the published terms in columns, the final column; then the comments.
+// every term in columns (empty until published), the final column; then the comments.
 export function ReportCardPreview({ card }: { card: ReportCard }) {
     const rows = card.rows ?? [];
     return (

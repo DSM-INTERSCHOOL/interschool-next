@@ -1,6 +1,12 @@
 "use client";
 
-import { Classifier, ConcentrateField, ReportCardOptions, RoundingOperation } from "@/interfaces/IAcademicReport";
+import {
+    Classifier,
+    ConcentrateField,
+    ReportCardOptions,
+    ReportCardTermColumn,
+    RoundingOperation,
+} from "@/interfaces/IAcademicReport";
 
 import { CheckboxField, FieldShell, FormSection, SelectField, TextField } from "../../../components/FormFields";
 import { ROUNDING_OPTIONS } from "../../../grade-configs/constants";
@@ -96,6 +102,18 @@ export function ReportCardOptionsFields({ options, onChange, disabled }: ReportC
         set("columns", next);
     };
 
+    // the term columns, fixed by the format
+    const termColumns = options.term_columns ?? [];
+    const setTermColumns = (next: ReportCardTermColumn[]) => set("term_columns", next.length ? next : null);
+    const setTermColumn = (index: number, change: Partial<ReportCardTermColumn>) =>
+        setTermColumns(termColumns.map((column, i) => (i === index ? { ...column, ...change } : column)));
+    const moveTermColumn = (index: number, step: number) => {
+        const next = [...termColumns];
+        const [moved] = next.splice(index, 1);
+        next.splice(index + step, 0, moved);
+        setTermColumns(next);
+    };
+
     const setPage = (change: Partial<ReportCardOptions["page"]>) => set("page", { ...page, ...change });
     const setSignature = (index: number, change: Partial<{ label: string; name: string | null }>) =>
         setPage({
@@ -107,17 +125,93 @@ export function ReportCardOptionsFields({ options, onChange, disabled }: ReportC
             <FormSection title="Periodos">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <SelectField
-                        label="Periodos que salen"
+                        label="Periodos que se llenan"
                         value={options.publication}
                         options={PUBLICATION_OPTIONS}
                         onChange={(value) =>
                             set("publication", (value || "PUBLISHED") as ReportCardOptions["publication"])
                         }
                         placeholder="Elige"
-                        hint="Por su fecha de publicación. Los subperiodos salen en columnas bajo su periodo."
+                        hint="Por su fecha de publicación (o todos al emitir ignorando la fecha)."
                         disabled={disabled}
                     />
                 </div>
+                <FieldShell
+                    label="Columnas de periodos"
+                    className="mt-3"
+                    hint={
+                        termColumns.length
+                            ? "Siempre salen todas, en este orden; se llenan conforme se publican los periodos. Un periodo que aún no existe sale vacío."
+                            : "Sin columnas: salen los periodos del nivel (los subperiodos bajo su periodo)."
+                    }>
+                    <div className="space-y-2">
+                        {termColumns.map((column, index) => (
+                            <div key={index} className="flex flex-wrap items-center gap-2">
+                                <input
+                                    className="input input-bordered input-sm w-28"
+                                    value={column.term_id}
+                                    placeholder="Periodo (clave)"
+                                    onChange={(e) => setTermColumn(index, { term_id: e.target.value })}
+                                    disabled={disabled}
+                                    aria-label={`Columna ${index + 1}: clave del periodo`}
+                                />
+                                <input
+                                    className="input input-bordered input-sm w-56"
+                                    value={column.label}
+                                    placeholder="Encabezado"
+                                    onChange={(e) => setTermColumn(index, { label: e.target.value })}
+                                    disabled={disabled}
+                                    aria-label={`Columna ${index + 1}: encabezado`}
+                                />
+                                <input
+                                    className="input input-bordered input-sm w-48"
+                                    value={column.group ?? ""}
+                                    placeholder="Agrupa bajo (opcional)"
+                                    onChange={(e) => setTermColumn(index, { group: e.target.value || null })}
+                                    disabled={disabled}
+                                    aria-label={`Columna ${index + 1}: encabezado que la agrupa`}
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => moveTermColumn(index, -1)}
+                                    disabled={disabled || index === 0}
+                                    aria-label={`Subir columna ${index + 1}`}>
+                                    <span className="iconify lucide--arrow-up size-4"></span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => moveTermColumn(index, 1)}
+                                    disabled={disabled || index === termColumns.length - 1}
+                                    aria-label={`Bajar columna ${index + 1}`}>
+                                    <span className="iconify lucide--arrow-down size-4"></span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => setTermColumns(termColumns.filter((_, i) => i !== index))}
+                                    disabled={disabled}
+                                    aria-label={`Quitar columna ${index + 1}`}>
+                                    <span className="iconify lucide--trash-2 size-4"></span>
+                                </button>
+                            </div>
+                        ))}
+                        <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() =>
+                                setTermColumns([
+                                    ...termColumns,
+                                    { term_id: String(termColumns.length + 1), label: "", group: null },
+                                ])
+                            }
+                            disabled={disabled}>
+                            <span className="iconify lucide--plus size-4"></span>
+                            Agregar columna
+                        </button>
+                    </div>
+                </FieldShell>
             </FormSection>
 
             <FormSection title="Materias">

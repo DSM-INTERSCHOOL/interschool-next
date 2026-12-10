@@ -121,8 +121,10 @@ export interface DatasetQuery {
     subject_types?: string[] | null;
     /** a concentrado or a boleta: how its subjects are grouped (null: the format's) */
     classifiers?: Classifier[] | null;
-    /** a boleta's print date (YYYY-MM-DD): its terms, those published by then; null: now */
+    /** a boleta's print date (YYYY-MM-DD): the terms published by then show their grades; null: now */
     as_of?: string | null;
+    /** a boleta with every grade, its terms published or not (the date ignored) */
+    ignore_publication?: boolean;
 }
 
 /** A column of an acta of a course with its children (shape COLUMNS), or a course of its tree (TREE). */
@@ -381,9 +383,18 @@ export interface ConcentrateDataset {
 // Boletas (academic.report_card)
 
 /** A boleta format's options (report_format.options). */
+export interface ReportCardTermColumn {
+    term_id: string;
+    label: string;
+    group?: string | null;
+}
+
 export interface ReportCardOptions {
-    /** the terms shown: those published by the print date, or every one */
+    /** the terms filled: those published by the print date, or every one (all of them are columns) */
     publication: "PUBLISHED" | "ALL";
+    /** the boleta's term columns, fixed, in order (a term by its key; group: a heading over
+     * the consecutive columns that have it); null: every term of the stage */
+    term_columns?: ReportCardTermColumn[] | null;
     classifiers: Classifier[];
     classifiers_default: Classifier[];
     classifiers_fixed: boolean;

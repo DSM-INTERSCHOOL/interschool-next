@@ -58,8 +58,9 @@ const cardKey = (card: ReportCard) => `${card.key.person}|${card.key.group ?? ""
 
 // Boletas: one per student, the subjects in rows (grouped by category and/or
 // academy, each group with its average, and the general one; with the
-// sub-courses below their subject down to the levels chosen) and the terms
-// published by the print date in columns, with the final column. Opening a
+// sub-courses below their subject down to the levels chosen) and every term
+// in columns (a fixed layout), filled when published by the print date (or
+// always, the date ignored), with the final column. Opening a
 // student shows the boleta as it's printed; printing is for one student or
 // every listed one (one after another).
 export default function BoletasPage() {
@@ -69,6 +70,8 @@ export default function BoletasPage() {
     const [defaultOptions, setDefaultOptions] = useState<ReportCardOptions | null>(null);
     const [formatCode, setFormatCode] = useState("");
     const [asOf, setAsOf] = useState(today());
+    // every grade, whatever the terms' publication dates
+    const [ignoreDate, setIgnoreDate] = useState(false);
     const [classifiers, setClassifiers] = useState<Classifier[]>([]);
     const [fields, setFields] = useState<string[]>([]);
     const [maxLevel, setMaxLevel] = useState(0);
@@ -121,11 +124,13 @@ export default function BoletasPage() {
     }, [options]);
 
     const query = useMemo<DatasetQuery | null>(() => {
-        if (!yearKey || filterState.campusId === "" || !asOf) return null;
+        // (the stage, always)
+        if (!yearKey || filterState.campusId === "" || !stageKey || !asOf) return null;
         return {
             filters: toFilters(filterState),
             format_code: formatCode || null,
             as_of: asOf,
+            ...(ignoreDate ? { ignore_publication: true } : {}),
             classifiers: offered.filter((level) => classifiers.includes(level)),
             ...(offeredFields.length > 1 ? { columns: fields } : {}),
             // the sub-courses' levels, when not the format's
@@ -139,6 +144,7 @@ export default function BoletasPage() {
         filterState,
         formatCode,
         asOf,
+        ignoreDate,
         classifiers,
         offered.join(),
         fields.join(),
@@ -287,6 +293,7 @@ export default function BoletasPage() {
                             onChange={setFilterState}
                             core={core}
                             withTeacher={false}
+                            stageRequired
                         />
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                             <SelectField
@@ -304,12 +311,26 @@ export default function BoletasPage() {
                                 type="date"
                                 value={asOf}
                                 onChange={setAsOf}
+                                disabled={ignoreDate}
                                 hint={
-                                    options?.publication === "ALL"
-                                        ? "Este formato muestra todos los periodos."
-                                        : "Salen los periodos publicados a esta fecha."
+                                    options?.publication === "ALL" || ignoreDate
+                                        ? "Se llenan todos los periodos."
+                                        : "Salen todos los periodos; se llenan los publicados a esta fecha."
                                 }
                             />
+                            {options?.publication !== "ALL" && (
+                                <FieldShell label="Fecha de publicación" hint="Con cualquier calificación capturada.">
+                                    <label className="label cursor-pointer justify-start gap-2 pt-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            className="checkbox checkbox-sm"
+                                            checked={ignoreDate}
+                                            onChange={(event) => setIgnoreDate(event.target.checked)}
+                                        />
+                                        Ignorar la fecha
+                                    </label>
+                                </FieldShell>
+                            )}
                             {!options?.max_level_fixed && (
                                 <SelectField
                                     label="Subcursos"
