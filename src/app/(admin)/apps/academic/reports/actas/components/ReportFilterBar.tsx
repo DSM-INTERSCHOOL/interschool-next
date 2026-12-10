@@ -83,7 +83,7 @@ interface Props {
 
 export function ReportFilterBar({ value, onChange, core, withTeacher = true }: Props) {
     // the reports are also of past years
-    const { years } = useAcademicYearOptions({ includePast: true });
+    const { years, defaultYear, onYearChange } = useAcademicYearOptions({ includePast: true, keep: value.yearKey });
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
     const { programs, modalities, programYears, fromCatalog, gradeAsk, groupOptions } = useGroupNarrowing(
@@ -104,10 +104,10 @@ export function ReportFilterBar({ value, onChange, core, withTeacher = true }: P
         onChange(updated);
     }, [campusId, campus.byStage, value, onChange]);
 
-    // the default year: the latest
+    // the default year: the current one (see lib/academicYears)
     useEffect(() => {
-        if (!value.yearKey && years.length > 0) onChange({ ...value, yearKey: years[0].value });
-    }, [years, value, onChange]);
+        if (!value.yearKey && defaultYear) onChange({ ...value, yearKey: defaultYear });
+    }, [defaultYear, value, onChange]);
 
     useEffect(() => {
         setTeachers([]);
@@ -141,7 +141,7 @@ export function ReportFilterBar({ value, onChange, core, withTeacher = true }: P
                 label="Ciclo"
                 value={value.yearKey}
                 options={years}
-                onChange={(next) => set("yearKey", next)}
+                onChange={onYearChange((next) => set("yearKey", next))}
                 placeholder="Selecciona"
             />
             <CampusField campus={campus} />

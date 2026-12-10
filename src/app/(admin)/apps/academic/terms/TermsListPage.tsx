@@ -47,7 +47,7 @@ const mergeYears = (years: SelectOption[], extra: string[]): SelectOption[] => {
 export default function TermsListPage({ initialYear, initialStage }: TermsListPageProps) {
     const campus = useCampusSelection();
     const { stages, stageLabel, programLabel } = useAcademicOptions(campus.filter);
-    const { years } = useAcademicYearOptions();
+    const { years } = useAcademicYearOptions({ keep: initialYear });
     const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         terms,

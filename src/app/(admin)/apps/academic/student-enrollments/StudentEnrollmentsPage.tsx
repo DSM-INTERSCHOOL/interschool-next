@@ -24,7 +24,7 @@ import { EnrolledCourse, useStudentEnrollments } from "./hooks/useStudentEnrollm
 // enrolled in for an academic year (course-graph) and enroll them in one or
 // more courses of any group, or unenroll them.
 export default function StudentEnrollmentsPage() {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const [yearValue, setYearValue] = useState("");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -35,8 +35,8 @@ export default function StudentEnrollmentsPage() {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const year = years.find((option) => option.value === yearValue) ?? null;
     const {

@@ -84,7 +84,7 @@ const coursesResult = (result: GroupChangeResult) =>
 // enrollment, takes the student out of the old group's subjects (asking
 // what happens to their grades).
 export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPageProps) {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions({ keep: initial.year });
     const coreGroups = useCoreGroups();
     const catalog = usePlacementCatalog();
     const [yearValue, setYearValue] = useState(initial.year ?? "");
@@ -101,8 +101,8 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const year = years.find((option) => option.value === yearValue) ?? null;
     const { rows, loading, error, busy, actionError, message, save, drop } = useStudentGroupEnrollments(year, student);

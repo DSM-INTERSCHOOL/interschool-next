@@ -68,7 +68,7 @@ const shownMark = (grade: ReportGrade | undefined) => {
 // in each term. A subject taken by blocks shows the block its grades come from,
 // with the block's sub-courses below it.
 export default function StudentGradesPage() {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const [yearValue, setYearValue] = useState("");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [report, setReport] = useState<StudentGradeReport | null>(null);
@@ -83,8 +83,8 @@ export default function StudentGradesPage() {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const personId = student?.person_internal_id ?? "";
     const coreYearId = years.find((option) => option.value === yearValue)?.id;

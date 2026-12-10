@@ -66,7 +66,7 @@ export default function TermFormPage({ termKey, initialYear, initialStage, initi
     const [defining, setDefining] = useState(false);
     const [previousType, setPreviousType] = useState<string | null>(null);
     const { stages, programs, modalities } = useAcademicOptions();
-    const { years } = useAcademicYearOptions();
+    const { years } = useAcademicYearOptions({ keep: formData.academic_year_id });
     const campuses = useCampusSelection();
     // The campus is asked only when there are several and the stage doesn't
     // say it (each stage in a single campus).

@@ -28,7 +28,7 @@ interface FormulaPreviewPanelProps {
 // The formula for a student in each of their courses of a year: what it
 // reads, its variables and its results. Nothing is saved.
 export function FormulaPreviewPanel({ expression, disabled }: FormulaPreviewPanelProps) {
-    const { years } = useAcademicYearOptions();
+    const { years, defaultYear } = useAcademicYearOptions();
     const [yearValue, setYearValue] = useState("");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [preview, setPreview] = useState<FormulaPreview | null>(null);
@@ -38,8 +38,8 @@ export function FormulaPreviewPanel({ expression, disabled }: FormulaPreviewPane
     const [open, setOpen] = useState<Set<string>>(new Set());
 
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     useEffect(() => {
         setPreview(null);

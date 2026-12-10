@@ -53,7 +53,7 @@ const byPosition = (a: CourseRead, b: CourseRead) =>
 // (see useCampusSelection), narrowing the groups.
 export const useGradeFilters = (campusFilter?: string) => {
     const [selection, setSelection] = useState<GradeSelection>(EMPTY);
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const coreGroups = useCoreGroups();
     const [courses, setCourses] = useState<CourseRead[]>([]);
     const [terms, setTerms] = useState<TermOption[]>([]);
@@ -131,6 +131,12 @@ export const useGradeFilters = (campusFilter?: string) => {
                 .map((term) => ({ value: term.term_id, label: term.description || term.term_id })),
         [terms],
     );
+
+    // start on the current year (see lib/academicYears)
+    useEffect(() => {
+        if (defaultYear)
+            setSelection((prev) => (prev.academicYearId ? prev : { ...prev, academicYearId: defaultYear }));
+    }, [defaultYear]);
 
     const setField = (field: keyof GradeSelection, value: string) =>
         setSelection((prev) => {

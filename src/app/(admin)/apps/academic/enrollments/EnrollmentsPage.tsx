@@ -56,7 +56,7 @@ const STATUS_BADGE: Record<EnrollmentStatus, string> = {
 export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions({ keep: initial.year });
     const coreGroups = useCoreGroups();
     const [academicYearId, setAcademicYearId] = useState(initial.year ?? "");
     const [stageKey, setStageKey] = useState(initial.stage ?? "");
@@ -79,8 +79,8 @@ export default function EnrollmentsPage({ initial }: EnrollmentsPageProps) {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!academicYearId && years.length > 0) setAcademicYearId(years[0].value);
-    }, [academicYearId, years]);
+        if (!academicYearId && defaultYear) setAcademicYearId(defaultYear);
+    }, [academicYearId, defaultYear]);
 
     const year = years.find((y) => y.value === academicYearId) ?? null;
     const groupIds = useMemo(() => groupIdsByKey(coreGroups.allGroups, groupKey), [coreGroups.allGroups, groupKey]);

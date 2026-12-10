@@ -33,7 +33,7 @@ interface PendingChange {
 // blocks (marked "por bloques"), the block whose grades become the student's
 // grades in it. Pick, change or remove the block of each course.
 export default function StudentBlocksPage() {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const [yearValue, setYearValue] = useState("");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [data, setData] = useState<StudentBlockLinks | null>(null);
@@ -47,8 +47,8 @@ export default function StudentBlocksPage() {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const personId = student?.person_internal_id ?? "";
     const coreYearId = years.find((option) => option.value === yearValue)?.id;

@@ -49,7 +49,7 @@ const byFilters = (a: StageBlockRow, b: StageBlockRow) =>
 // group and subject, each with the block whose grades become their grade in
 // the subject. Blocks are picked per row or for the selected rows at once.
 export default function BlockEnrollmentsPage() {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const campus = useCampusSelection();
     const { stages } = useAcademicOptions(campus.filter);
     const coreGroups = useCoreGroups();
@@ -75,8 +75,8 @@ export default function BlockEnrollmentsPage() {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const { programs, modalities, programYears, fromCatalog, gradeAsk, matchingGroups } = useGroupNarrowing(
         coreGroups,

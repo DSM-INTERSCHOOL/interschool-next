@@ -3,14 +3,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { IAcademicGroup } from "@/interfaces/IAcademicGroup";
 import { IAcademicModality } from "@/interfaces/IAcademicModality";
 import { IAcademicProgram } from "@/interfaces/IAcademicProgram";
+import { IAcademicYear } from "@/interfaces/IAcademicYear";
 import { IProgramYear } from "@/interfaces/IProgramYear";
 import { getAcademicGroups } from "@/services/academic-group.service";
 import { getAcademicModalities } from "@/services/academic-modality.service";
 import { getProgramYears } from "@/services/program-year.service";
 import { getAcademicPrograms } from "@/services/academic-program.service";
 import { getAcademicStagesByPrecedence } from "@/services/academic-stage.service";
-import { getAllAcademicYears, getVigentAcademicYears } from "@/services/academic-year.service";
+import { getAllAcademicYears } from "@/services/academic-year.service";
 
+import { compactYears } from "../lib/academicYears";
 import { gradeAsks, gradeLabel, isGradeOf } from "../lib/grades";
 import { SelectOption } from "./useAcademicOptions";
 import { inCampus } from "./useCampuses";
@@ -22,32 +24,58 @@ export interface YearOption extends SelectOption {
     id: number; // core id, needed by core endpoints that filter by year
 }
 
-// The in-force years (current and upcoming), or, with `includePast`, all of
-// them (the screens that look back, like the reports).
-export const useAcademicYearOptions = ({ includePast = false }: { includePast?: boolean } = {}) => {
-    const [years, setYears] = useState<YearOption[]>([]);
+const yearOption = (year: IAcademicYear): YearOption => ({
+    id: year.id,
+    value: year.academic_year_key,
+    label:
+        year.description && year.description !== year.academic_year_key
+            ? `${year.academic_year_key} (${year.description})`
+            : year.academic_year_key,
+});
+
+// The option that opens the whole list (only where past years are offered).
+export const MORE_YEARS = "__more_years__";
+
+// A short list of years (see lib/academicYears): the in-force ones (current
+// and upcoming) up to MAX_YEARS or, with `includePast` (the screens that
+// look back, like the reports), filled with the latest past ones and an
+// option to see them all. `keep`: a year to offer even when it's left out
+// (the one a link or an edited record brings). `defaultYear`: the one the
+// screens open with (the oldest current one). `onYearChange(set)`: the
+// select's onChange, opening the whole list when "Más ciclos…" is chosen.
+export const useAcademicYearOptions = ({
+    includePast = false,
+    keep,
+}: { includePast?: boolean; keep?: string } = {}) => {
+    const [all, setAll] = useState<IAcademicYear[]>([]);
+    const [expanded, setExpanded] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        (includePast ? getAllAcademicYears() : getVigentAcademicYears())
-            .then((data) =>
-                setYears(
-                    [...data]
-                        .sort((a, b) => b.official_start_date.localeCompare(a.official_start_date))
-                        .map((year) => ({
-                            id: year.id,
-                            value: year.academic_year_key,
-                            label:
-                                year.description && year.description !== year.academic_year_key
-                                    ? `${year.academic_year_key} (${year.description})`
-                                    : year.academic_year_key,
-                        })),
-                ),
-            )
+        getAllAcademicYears()
+            .then(setAll)
             .catch(() => setError("No se pudieron cargar los ciclos escolares"));
-    }, [includePast]);
+    }, []);
 
-    return { years, error };
+    const compact = useMemo(() => compactYears(all, { includePast, keep }), [all, includePast, keep]);
+    const years = useMemo<YearOption[]>(() => {
+        if (includePast && expanded)
+            return [...all].sort((a, b) => b.official_start_date.localeCompare(a.official_start_date)).map(yearOption);
+        const options = compact.years.map(yearOption);
+        return includePast && compact.hidden > 0
+            ? [...options, { id: 0, value: MORE_YEARS, label: `Más ciclos… (${compact.hidden})` }]
+            : options;
+    }, [all, compact, includePast, expanded]);
+
+    const onYearChange = useCallback(
+        (set: (value: string) => void) => (value: string) => {
+            if (value === MORE_YEARS) setExpanded(true);
+            else set(value);
+        },
+        [],
+    );
+
+    return { years, defaultYear: compact.defaultKey, onYearChange, error };
 };
 
 export const useCoreGroups = () => {

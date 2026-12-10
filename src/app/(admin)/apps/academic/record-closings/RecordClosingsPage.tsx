@@ -240,7 +240,7 @@ function IssuesCard({ yearValue, closings }: { yearValue: string; closings: Clos
 // from being closed, then the closing. A closing can be reopened (with a
 // reason) to let later corrections reach the record.
 export default function RecordClosingsPage() {
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const { allGroups } = useCoreGroups();
     const [yearValue, setYearValue] = useState("");
     const [groupValue, setGroupValue] = useState("");
@@ -256,8 +256,8 @@ export default function RecordClosingsPage() {
     const [reason, setReason] = useState("");
 
     useEffect(() => {
-        if (!yearValue && years.length > 0) setYearValue(years[0].value);
-    }, [yearValue, years]);
+        if (!yearValue && defaultYear) setYearValue(defaultYear);
+    }, [yearValue, defaultYear]);
 
     const groupOptions = useMemo(
         () =>

@@ -45,7 +45,7 @@ const childrenOf = (course: CourseTreeNode) =>
 // itself and the academic years come from the core.
 export const useGroupCourses = (groupKey: string, initialYear?: string) => {
     const coreGroups = useCoreGroups();
-    const { years, error: yearsError } = useAcademicYearOptions();
+    const { years, defaultYear, error: yearsError } = useAcademicYearOptions({ keep: initialYear });
     const [academicYearId, setAcademicYearId] = useState(initialYear ?? "");
     const [roots, setRoots] = useState<CourseTreeNode[]>([]);
     const [enrolledCount, setEnrolledCount] = useState<Map<string, number>>(new Map());
@@ -58,8 +58,8 @@ export const useGroupCourses = (groupKey: string, initialYear?: string) => {
 
     // Default to the most recent academic year.
     useEffect(() => {
-        if (!academicYearId && years.length > 0) setAcademicYearId(years[0].value);
-    }, [academicYearId, years]);
+        if (!academicYearId && defaultYear) setAcademicYearId(defaultYear);
+    }, [academicYearId, defaultYear]);
 
     // `quiet`: keeps the table on screen while it reloads (an edit in place).
     const load = useCallback(

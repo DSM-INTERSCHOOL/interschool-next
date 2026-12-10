@@ -8,6 +8,8 @@ import { getTermOptions } from "@/services/course.service";
 import { getTeachingCourses } from "@/services/grade.service";
 
 import { SelectOption } from "../../hooks/useAcademicOptions";
+import { useAcademicYearOptions } from "../../hooks/useCoreGroups";
+import { MAX_YEARS } from "../../lib/academicYears";
 
 export interface TeacherSelection {
     academicYearId: string;
@@ -27,6 +29,7 @@ export const useTeacherCourses = (personId: string | null) => {
     const [loading, setLoading] = useState(true);
     const [termsLoading, setTermsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const { defaultYear } = useAcademicYearOptions();
 
     useEffect(() => {
         if (!personId) {
@@ -39,9 +42,6 @@ export const useTeacherCourses = (personId: string | null) => {
             .then((data) => {
                 if (cancelled) return;
                 setCourses(data);
-                // Start on the most recent year.
-                const latest = [...new Set(data.map((course) => course.academic_year_id))].sort().reverse()[0];
-                setSelection((prev) => ({ ...prev, academicYearId: prev.academicYearId || latest || "" }));
             })
             .catch((err) => !cancelled && setError(getApiErrorMessage(err, "Error al cargar tus materias")))
             .finally(() => !cancelled && setLoading(false));
@@ -50,14 +50,25 @@ export const useTeacherCourses = (personId: string | null) => {
         };
     }, [personId]);
 
-    const yearOptions = useMemo<SelectOption[]>(
-        () =>
-            [...new Set(courses.map((course) => course.academic_year_id))]
-                .sort()
-                .reverse()
-                .map((year) => ({ value: year, label: year })),
+    // The teacher's years, newest first, up to MAX_YEARS (plus the chosen one).
+    const teacherYears = useMemo(
+        () => [...new Set(courses.map((course) => course.academic_year_id))].sort().reverse(),
         [courses],
     );
+    const yearOptions = useMemo<SelectOption[]>(() => {
+        const shown = teacherYears.slice(0, MAX_YEARS);
+        const chosen = selection.academicYearId;
+        if (chosen && teacherYears.includes(chosen) && !shown.includes(chosen)) shown.push(chosen);
+        return shown.map((year) => ({ value: year, label: year }));
+    }, [teacherYears, selection.academicYearId]);
+
+    // Start on the current year (see lib/academicYears) when the teacher has
+    // courses in it, otherwise on their most recent one.
+    useEffect(() => {
+        if (teacherYears.length === 0) return;
+        const start = defaultYear && teacherYears.includes(defaultYear) ? defaultYear : teacherYears[0];
+        setSelection((prev) => (prev.academicYearId ? prev : { ...prev, academicYearId: start }));
+    }, [teacherYears, defaultYear]);
 
     const yearCourses = useMemo(
         () =>
