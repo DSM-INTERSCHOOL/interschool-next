@@ -94,6 +94,18 @@ const GROUPS: RouteGroup[] = [
         ],
     },
     {
+        title: "Accesos (roles y permisos)",
+        routes: [
+            { label: "Roles y sus permisos", path: "/apps/access/roles" },
+            { label: "Usuarios y sus roles", path: "/apps/access/users" },
+            { label: "Catálogo: módulos, grupos de menú y permisos", path: "/apps/access/permissions" },
+            { label: "Menú de alumnos y familiares (general o por nivel)", path: "/apps/access/student-menu" },
+            { label: "Excepciones por persona", path: "/apps/access/restrictions" },
+            { label: "Configuración del portal (modo de menú, exigir permisos)", path: "/apps/access/settings" },
+            { label: "Mi menú con el nuevo modelo (probar en el menú)", path: "/apps/access/me" },
+        ],
+    },
+    {
         title: "Planes de estudio",
         routes: [
             { label: "Lista", path: `${BASE}/curriculums` },
