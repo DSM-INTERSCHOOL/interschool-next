@@ -9,10 +9,9 @@ import { PageTitle } from "@/components/PageTitle";
 import { GradeConfigRead } from "@/interfaces/IGradeConfig";
 import { getApiErrorMessage } from "@/lib/apiError";
 
-import { CampusField } from "../components/CampusField";
 import { ErrorAlert } from "../components/FormFields";
+import { ToolbarSelect } from "../components/ToolbarSelect";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
-import { useCampusSelection } from "../hooks/useCampuses";
 import {
     COURSE_TYPE_OPTIONS,
     TERM_RULE_TYPE_OPTIONS,
@@ -38,8 +37,8 @@ const typesText = (options: typeof COURSE_TYPE_OPTIONS, types: string[]) =>
     types.map((type) => labelOf(options, type)).join(", ");
 
 export default function GradeConfigsListPage({ initialStage }: { initialStage?: string }) {
-    const campus = useCampusSelection();
-    const { stages, stageLabel, programLabel, modalities } = useAcademicOptions(campus.filter);
+    // the stages the user has access to (a grade config isn't of a campus)
+    const { stages, stagesFromCore, stageLabel, programLabel, modalities } = useAcademicOptions();
     const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         rows: allRows,
@@ -50,12 +49,12 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
         error,
         removeConfig,
     } = useGradeConfigs(stageOrder, initialStage);
-    // with a campus, only the rows of its stages (a stage of none: shown)
+    // only the rows of the user's stages (those of no stage: shown)
     const rows = useMemo(() => {
-        if (campus.filter === undefined) return allRows;
+        if (!stagesFromCore) return allRows;
         const keys = new Set(stages.map((stage) => stage.value));
         return allRows.filter((config) => !config.academic_stage_id || keys.has(config.academic_stage_id));
-    }, [allRows, stages, campus.filter]);
+    }, [allRows, stages, stagesFromCore]);
     const [toDelete, setToDelete] = useState<GradeConfigRead | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -85,21 +84,15 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
             <div className="mt-6">
                 <div className="card bg-base-100 shadow-lg">
                     <div className="card-body">
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                                <CampusField campus={campus} bare onChange={() => setAcademicStageId("")} />
-                                <select
-                                    className="select select-sm w-full sm:w-48"
+                        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+                            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+                                <ToolbarSelect
+                                    label="Nivel"
                                     value={academicStageId}
-                                    onChange={(e) => setAcademicStageId(e.target.value)}
-                                    aria-label="Filtrar por nivel académico">
-                                    <option value="">Todos los niveles</option>
-                                    {stages.map((stage) => (
-                                        <option key={stage.value} value={stage.value}>
-                                            {stage.label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    options={stages}
+                                    onChange={setAcademicStageId}
+                                    placeholder="Todos los niveles"
+                                />
                             </div>
                             <Link href={gradeConfigCreatePath({ stage: academicStageId })} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
