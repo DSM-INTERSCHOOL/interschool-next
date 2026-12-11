@@ -1,6 +1,7 @@
 import { useAppRouter as useRouter } from "./useAppRouter";
 
-import { getPermisos, clearAuthCookies, logOutCore, getSchool } from "@/services/auth.service";
+import { clearAuthCookies, logOutCore, getSchool } from "@/services/auth.service";
+import { loginBySchool } from "@/services/coreLogin.service";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useSchoolStore } from "@/store/useSchoolStore";
 
@@ -29,8 +30,8 @@ export const useAuth = () => {
 
     const login = async (personId: string, password: string) => {
         try {
-            // Usar getPermisos que nos trae el token y los permisos en una sola llamada
-            const authData = await getPermisos({ person_id: personId, password });
+            // El login de la escuela (bandera provisional): el legacy (getPermisos) o el del modelo nuevo
+            const authData = await loginBySchool({ person_id: personId, password });
 
             // Verificar si es un caso especial que requiere selección de alumno
             const requiresStudentSelection =

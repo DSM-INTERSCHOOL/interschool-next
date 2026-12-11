@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useAuthStore } from '@/store/useAuthStore';
 import { getStudentPermissions, type AlumnoInfo } from '@/services/auth.service';
+import { selectStudentCore } from '@/services/coreLogin.service';
 
 const SelectStudentAuthContent = () => {
     const [isLoading, setIsLoading] = useState(false);
@@ -35,6 +36,22 @@ const SelectStudentAuthContent = () => {
         const token = studentSelectionData?.token;
         if (!token) {
             setError("No se encontró el token de autenticación");
+            return;
+        }
+
+        // Modelo nuevo (escuela con login CORE): core da el menú del alumno elegido
+        if (studentSelectionData?.meta_data?.login_mode === 'CORE') {
+            setIsLoading(true);
+            setError("");
+            try {
+                setAuthData(await selectStudentCore(selectedStudent, token));
+                await new Promise(resolve => setTimeout(resolve, 100));
+                router.push('/notificaciones');
+            } catch (err) {
+                setError(err instanceof Error ? err.message : 'Error al obtener permisos del estudiante');
+            } finally {
+                setIsLoading(false);
+            }
             return;
         }
 
