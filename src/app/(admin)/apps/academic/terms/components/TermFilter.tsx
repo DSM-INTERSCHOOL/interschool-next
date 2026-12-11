@@ -137,6 +137,12 @@ export function TermFilter({
                                     <code>Y</code>, <code>O</code> y <code>NO</code> (Y se evalúa antes que O; usa
                                     paréntesis para agrupar). Textos entre comillas, sin distinguir mayúsculas.
                                 </li>
+                                <li>
+                                    Datos del curso con <code>@</code>: <code>@grupo</code> (clave, p. ej.{" "}
+                                    <code>&quot;PR1A&quot;</code>), <code>@grado</code>, <code>@nivel</code>,{" "}
+                                    <code>@programa</code>, <code>@materia</code>, <code>@tipo_materia</code>,{" "}
+                                    <code>@ciclo</code>. Por ejemplo <code>@grado = 1 Y F__4 &lt; 3</code>.
+                                </li>
                                 <li>Un valor vacío hace falsa la comparación; VACIO(x) y VALOR(x; 0) lo manejan.</li>
                             </ul>
                             <pre className="bg-base-100 rounded p-2 font-mono text-xs">{EXAMPLE}</pre>

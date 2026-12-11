@@ -60,6 +60,8 @@ export interface FormulaHelp {
     fields: { code: string; attribute: string }[];
     functions: { name: string; syntax: string; description: string }[];
     operators?: { symbol: string; description: string }[];
+    // the course's values a formula reads with @ (@grupo, @grado...)
+    attributes?: { name: string; description: string }[];
     roundings: string[];
 }
 

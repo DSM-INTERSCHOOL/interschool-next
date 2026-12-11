@@ -29,6 +29,27 @@ export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
                     ))}
                 </div>
             </div>
+            {!!help?.attributes?.length && (
+                <div>
+                    <h4 className="mb-1 font-semibold">Datos del curso</h4>
+                    <div className="flex flex-wrap gap-1">
+                        {help.attributes.map((attribute) => (
+                            <button
+                                key={attribute.name}
+                                type="button"
+                                className="badge badge-outline hover:badge-primary cursor-pointer font-mono"
+                                title={`${attribute.description} Insertar ${attribute.name}`}
+                                onClick={() => onInsert(attribute.name)}>
+                                {attribute.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="text-base-content/60 mt-1 text-xs">
+                        Del grupo y curso que se calcula, igual en todos los periodos:{" "}
+                        <code>SI(@grado = 1, PROM(C__1:C__3), C__3)</code>, <code>@grupo = &quot;PR1A&quot;</code>.
+                    </div>
+                </div>
+            )}
             <div>
                 <h4 className="mb-1 font-semibold">Cómo se escribe</h4>
                 <ul className="text-base-content/80 list-disc space-y-1 pl-5">
