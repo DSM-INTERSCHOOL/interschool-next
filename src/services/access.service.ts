@@ -1,7 +1,6 @@
 import {
     AccessModule,
     AccessModuleInput,
-    AccessUser,
     EffectiveAccess,
     MenuGroup,
     MenuGroupInput,
@@ -102,12 +101,7 @@ export const setRolePermissions = async (
         })
     ).data;
 
-// ---- users
-export const getAccessUsers = async (search?: string, roleId?: number): Promise<AccessUser[]> =>
-    (await api.get<AccessUser[]>(`${base()}/users`, { params: clean({ search, role_id: roleId }) })).data;
-export const setUserRoles = async (personId: number, roleIds: number[]) =>
-    (await api.put(`${base()}/users/${personId}/roles`, { role_ids: roleIds })).data;
-
+// ---- people (a user's data, roles and scope: the people catalog, people.service)
 export const searchPeople = async (search: string, type?: string): Promise<PersonHit[]> =>
     (await api.get<PersonHit[]>(`${base()}/people`, { params: clean({ search, type }) })).data;
 

@@ -91,16 +91,6 @@ export interface RoleWithPermissions extends Omit<Role, "permissions"> {
     permissions: RolePermission[];
 }
 
-export interface AccessUser {
-    person_id: number;
-    person_internal_id: string;
-    type: string;
-    status: string | null;
-    email: string | null;
-    name: string;
-    role_ids: number[];
-}
-
 export interface PersonOverride {
     id: number;
     person_id: number;

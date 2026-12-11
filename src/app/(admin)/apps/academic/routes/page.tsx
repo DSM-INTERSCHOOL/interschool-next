@@ -97,7 +97,10 @@ const GROUPS: RouteGroup[] = [
         title: "Accesos (roles y permisos)",
         routes: [
             { label: "Roles y sus permisos", path: "/apps/access/roles" },
-            { label: "Usuarios y sus roles", path: "/apps/access/users" },
+            {
+                label: "Catálogo de usuarios (datos, contraseña, roles, planteles y niveles)",
+                path: "/apps/people/users",
+            },
             { label: "Catálogo: módulos, grupos de menú y permisos", path: "/apps/access/permissions" },
             { label: "Menú de alumnos y familiares (general o por nivel)", path: "/apps/access/student-menu" },
             { label: "Excepciones por persona", path: "/apps/access/restrictions" },
