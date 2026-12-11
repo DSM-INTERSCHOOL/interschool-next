@@ -51,8 +51,9 @@ export interface GradeConfigFields extends GradeSettings {
 }
 
 // Where it applies, one of:
-// - general: the stage; program, modality and program year narrow it
-//   (empty: all);
+// - general: the stage, in every campus or in one (`campus_id`: the courses
+//   of its groups, over the configs of every campus); program, modality and
+//   program year narrow it (empty: all);
 // - a curriculum (`curriculum_id`, the rest null): its courses, over the
 //   general configs while one of its versions has started;
 // - a root course (`course_id`: a subject of a group in a year, the rest
@@ -60,6 +61,7 @@ export interface GradeConfigFields extends GradeSettings {
 //   configs while one of its versions has started.
 export interface GradeConfigScope {
     academic_stage_id: string | null;
+    campus_id: string | null;
     academic_program_id: string | null;
     academic_modality_id: string | null;
     program_year_id: string | null;

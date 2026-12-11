@@ -47,7 +47,7 @@ export interface RecalcState {
 
 // Changing a parent of the scope clears what depends on it.
 const DEPENDENTS: Partial<Record<keyof ConfigForm, (keyof ConfigForm)[]>> = {
-    academic_stage_id: ["academic_program_id", "academic_modality_id"],
+    academic_stage_id: ["campus_id", "academic_program_id", "academic_modality_id"],
     academic_program_id: ["academic_modality_id"],
 };
 

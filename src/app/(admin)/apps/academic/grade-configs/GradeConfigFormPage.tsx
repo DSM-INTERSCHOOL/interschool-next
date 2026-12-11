@@ -7,7 +7,8 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, SelectField, TextField } from "../components/FormFields";
-import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useAcademicOptions, withCurrentValue } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import { RecalcModal } from "./components/RecalcModal";
 import { TermRuleCard, TypeRuleCard, describeTermRule } from "./components/RuleCards";
 import { RuleModal } from "./components/RuleModal";
@@ -120,6 +121,18 @@ export default function GradeConfigFormPage({
         () => programs.filter((program) => !program.stageKey || program.stageKey === form.academic_stage_id),
         [programs, form.academic_stage_id],
     );
+    // The campus (plantel) is asked as the terms' is: only with several
+    // campuses and when the stage doesn't say it (each stage in a single
+    // campus). Otherwise the config is of every campus (of the stage's).
+    const campuses = useCampusSelection();
+    const askCampus = campuses.options.length > 1 && !campuses.byStage && !campuses.loading;
+    const stageCampuses = useMemo(() => {
+        const ids = stages.find((stage) => stage.value === form.academic_stage_id)?.campusIds;
+        return withCurrentValue(
+            campuses.options.filter((option) => !ids || ids.includes(Number(option.value))),
+            form.campus_id,
+        );
+    }, [campuses.options, stages, form.academic_stage_id, form.campus_id]);
     const programModalities = useMemo(
         () => modalities.filter((modality) => !modality.programKey || modality.programKey === form.academic_program_id),
         [modalities, form.academic_program_id],
@@ -295,7 +308,7 @@ export default function GradeConfigFormPage({
             ) : (
                 <Card
                     title="Alcance y vigencia"
-                    description="A un curso se le aplica la configuración más específica que coincide con él (nivel; luego programa, modalidad y grado) y, de ella, la versión con la fecha efectiva más reciente al abrir el periodo que se califica.">
+                    description={`A un curso se le aplica la configuración más específica que coincide con él (nivel${askCampus ? "; la de su plantel antes que la de todos los planteles" : ""}; luego programa, modalidad y grado) y, de ella, la versión con la fecha efectiva más reciente al abrir el periodo que se califica.`}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <SelectField
                             label="Nivel académico"
@@ -306,6 +319,21 @@ export default function GradeConfigFormPage({
                             disabled={isEdit}
                             hint={scopeLocked}
                         />
+                        {(askCampus || !!form.campus_id) && (
+                            <SelectField
+                                label="Plantel"
+                                value={form.campus_id}
+                                options={stageCampuses}
+                                onChange={(value) => setField("campus_id", value)}
+                                placeholder="Todos los planteles"
+                                disabled={isEdit || !form.academic_stage_id}
+                                hint={
+                                    isEdit
+                                        ? undefined
+                                        : "Vacío: todos. La de un plantel aplica a sus grupos sobre la de todos."
+                                }
+                            />
+                        )}
                         <SelectField
                             label="Programa"
                             value={form.academic_program_id}

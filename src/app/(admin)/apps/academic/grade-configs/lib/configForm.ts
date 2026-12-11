@@ -102,6 +102,7 @@ export interface ConfigForm {
     curriculum_id: string; // a curriculum's config (the scope below empty)
     course_id: string; // a root course's config (the rest of the scope empty)
     academic_stage_id: string;
+    campus_id: string; // a general config of one campus ("": of every campus)
     academic_program_id: string;
     academic_modality_id: string;
     program_year_id: string;
@@ -138,6 +139,7 @@ export const emptyForm = (stage = "", curriculum = "", course = ""): ConfigForm 
     curriculum_id: course ? "" : curriculum,
     course_id: course,
     academic_stage_id: curriculum || course ? "" : stage,
+    campus_id: "",
     academic_program_id: "",
     academic_modality_id: "",
     program_year_id: "",
@@ -230,6 +232,7 @@ export const fromApi = (config: GradeConfigRead): ConfigForm => {
         curriculum_id: config.curriculum_id ?? "",
         course_id: config.course_id ?? "",
         academic_stage_id: config.academic_stage_id ?? "",
+        campus_id: config.campus_id ?? "",
         academic_program_id: config.academic_program_id ?? "",
         academic_modality_id: config.academic_modality_id ?? "",
         program_year_id: config.program_year_id ?? "",
@@ -311,6 +314,7 @@ const onlyScope = (field: "curriculum_id" | "course_id", value: string): GradeCo
     curriculum_id: null,
     course_id: null,
     academic_stage_id: null,
+    campus_id: null,
     academic_program_id: null,
     academic_modality_id: null,
     program_year_id: null,
@@ -326,6 +330,7 @@ export const scopeTo = (form: ConfigForm): GradeConfigScope =>
                 curriculum_id: null,
                 course_id: null,
                 academic_stage_id: form.academic_stage_id,
+                campus_id: orNull(form.campus_id),
                 academic_program_id: orNull(form.academic_program_id),
                 academic_modality_id: orNull(form.academic_modality_id),
                 program_year_id: orNull(form.program_year_id),
@@ -352,7 +357,8 @@ export const fieldsTo = (form: ConfigForm): GradeConfigFields => {
     };
 };
 
-// A key from its scope and date, when none is typed: "PR-PRBASICO-G1-2024-08-01",
+// A key from its scope and date, when none is typed: "PR-PRBASICO-G1-2024-08-01"
+// ("PR-P3-…" of campus 3),
 // "PLAN-MKT26-2024-08-01", "CURSO-2026-MKT101-MKT-CAL-2024-08-01" (the
 // course without its school).
 export const suggestedKey = (form: ConfigForm) =>
@@ -362,6 +368,7 @@ export const suggestedKey = (form: ConfigForm) =>
           ? ["PLAN", form.curriculum_id, form.effective_date]
           : [
                 form.academic_stage_id,
+                form.campus_id && `P${form.campus_id}`,
                 form.academic_program_id,
                 form.academic_modality_id,
                 form.program_year_id && `G${form.program_year_id}`,
@@ -510,6 +517,7 @@ const scopeKey = (config: GradeConfigRead) =>
         config.course_id,
         config.curriculum_id,
         config.academic_stage_id,
+        config.campus_id,
         config.academic_program_id,
         config.academic_modality_id,
         config.program_year_id,
@@ -562,7 +570,8 @@ export interface PlanScope {
 
 // Terms of the stage still open for capture (closing today or later) that
 // opened before the config's date and that no other config of the same or a
-// broader scope reaches on that day: their courses have no config (the
+// broader scope reaches on that day (of every campus, or of its campus):
+// their courses have no config (the
 // curriculum's scale, any decimals). A term uses the configs in force when it
 // opens. For a curriculum's or course's config (`plan`), those that no other
 // version of it reaches: they keep the inherited config.
@@ -584,12 +593,15 @@ export const uncoveredTerms = (
             config.grade_config_id !== ownId &&
             (plan ||
                 (config.academic_stage_id === form.academic_stage_id &&
+                    (!config.campus_id || config.campus_id === scope.campus_id) &&
                     NARROWING.every((field) => !config[field] || config[field] === scope[field]))),
     );
     return terms
         .filter(
             (term) =>
                 term.academic_stage_id === stage &&
+                // a campus's config: the general terms and its campus's
+                !(scope.campus_id && term.campus_id && term.campus_id !== scope.campus_id) &&
                 (!plan?.academic_year_id || term.academic_year_id === plan.academic_year_id),
         )
         .map((term) => ({ term, opens: (term.opening_time ?? "").slice(0, 10) }))

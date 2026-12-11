@@ -12,6 +12,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { ErrorAlert } from "../components/FormFields";
 import { ToolbarSelect } from "../components/ToolbarSelect";
 import { useAcademicOptions } from "../hooks/useAcademicOptions";
+import { useCampusSelection } from "../hooks/useCampuses";
 import {
     COURSE_TYPE_OPTIONS,
     TERM_RULE_TYPE_OPTIONS,
@@ -37,8 +38,15 @@ const typesText = (options: typeof COURSE_TYPE_OPTIONS, types: string[]) =>
     types.map((type) => labelOf(options, type)).join(", ");
 
 export default function GradeConfigsListPage({ initialStage }: { initialStage?: string }) {
-    // the stages the user has access to (a grade config isn't of a campus)
+    // the stages the user has access to (a config is of every campus or of
+    // one: the campus is shown and filtered as the form asks it, see
+    // GradeConfigFormPage)
     const { stages, stagesFromCore, stageLabel, programLabel, modalities } = useAcademicOptions();
+    const campus = useCampusSelection();
+    const manyCampuses = campus.options.length > 1 && !campus.byStage && !campus.loading;
+    // "": every config; a campus: those that apply to it (of every campus and its own)
+    const [campusId, setCampusId] = useState("");
+    const campusName = (id: string) => campus.options.find((option) => option.value === id)?.label ?? id;
     const stageOrder = useMemo(() => stages.map((stage) => stage.value), [stages]);
     const {
         rows: allRows,
@@ -51,10 +59,13 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
     } = useGradeConfigs(stageOrder, initialStage);
     // only the rows of the user's stages (those of no stage: shown)
     const rows = useMemo(() => {
-        if (!stagesFromCore) return allRows;
+        const inCampus = (config: GradeConfigRead) => !campusId || !config.campus_id || config.campus_id === campusId;
+        if (!stagesFromCore) return allRows.filter(inCampus);
         const keys = new Set(stages.map((stage) => stage.value));
-        return allRows.filter((config) => !config.academic_stage_id || keys.has(config.academic_stage_id));
-    }, [allRows, stages, stagesFromCore]);
+        return allRows.filter(
+            (config) => (!config.academic_stage_id || keys.has(config.academic_stage_id)) && inCampus(config),
+        );
+    }, [allRows, stages, stagesFromCore, campusId]);
     const [toDelete, setToDelete] = useState<GradeConfigRead | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -93,6 +104,15 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
                                     onChange={setAcademicStageId}
                                     placeholder="Todos los niveles"
                                 />
+                                {manyCampuses && (
+                                    <ToolbarSelect
+                                        label="Plantel"
+                                        value={campusId}
+                                        options={campus.options}
+                                        onChange={setCampusId}
+                                        placeholder="Todos los planteles"
+                                    />
+                                )}
                             </div>
                             <Link href={gradeConfigCreatePath({ stage: academicStageId })} className="btn btn-primary">
                                 <span className="iconify lucide--plus size-5"></span>
@@ -139,6 +159,7 @@ export default function GradeConfigsListPage({ initialStage }: { initialStage?: 
                                                             statuses.get(config.grade_config_id) ?? "CURRENT"
                                                         ];
                                                     const narrowing = [
+                                                        config.campus_id && `Plantel ${campusName(config.campus_id)}`,
                                                         config.academic_program_id &&
                                                             programLabel(config.academic_program_id),
                                                         modalityLabel(config.academic_modality_id),
