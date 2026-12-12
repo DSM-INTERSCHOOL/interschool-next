@@ -3,15 +3,39 @@ import { useCallback, useEffect, useState } from "react";
 import { CoreStudentResult, GroupStudent } from "@/interfaces/IEnrollment";
 import { getApiErrorMessage } from "@/lib/apiError";
 import {
+    EnrollmentOperation,
+    EnrollmentOperationInput,
+    EnrollmentOperationResult,
+    GroupEnrollmentEvent,
     GroupEnrollmentUpsert,
+    applyEnrollmentOperation,
+    getEnrollmentEvents,
     getStudentGroupEnrollments,
     upsertGroupEnrollment,
 } from "@/services/group-student.service";
 
 import { YearOption } from "../../hooks/useCoreGroups";
 
-// Status the core treats as "delete" in an upsert (anything but ACTIVA).
-const DROP_STATUS = "BAJA";
+// The enrollments shown: the active ones and the withdrawn (bajas), which
+// can be reactivated or cancelled.
+export const WITHDRAWN = "BAJA";
+const SHOWN_STATUSES = ["ACTIVA", WITHDRAWN];
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+// What an operation did, for the message.
+const operationMessage = (operation: EnrollmentOperation, result: EnrollmentOperationResult, stage: string) => {
+    const grades = result.courses.reduce((total, course) => total + course.grades, 0);
+    const courses = plural(result.courses.length, "materia", "materias");
+    switch (operation) {
+        case "BAJA":
+            return `Se dio de baja la inscripción en ${stage}: salió de ${courses}; ${plural(grades, "calificación se conserva", "calificaciones se conservan")} para una reactivación`;
+        case "REACTIVACION":
+            return `Se reactivó la inscripción en ${stage}: regresó a ${courses} con ${plural(grades, "calificación", "calificaciones")}`;
+        case "CANCELACION":
+            return `Se canceló la inscripción en ${stage}: ${plural(result.grades_deleted ?? 0, "calificación eliminada", "calificaciones eliminadas")}`;
+    }
+};
 
 // What the form produces. Only the stage is required: an enrollment without
 // grade and/or group is a partial one.
@@ -27,9 +51,12 @@ export interface PlacementInput {
 }
 
 // A student's group enrollments in an academic year (core; one per stage),
-// with actions to create or update one and to drop it.
+// the withdrawn included, with their operations (bajas, reactivations,
+// cancellations), and actions to create or update one and to withdraw,
+// reactivate or cancel it.
 export const useStudentGroupEnrollments = (year: YearOption | null, student: CoreStudentResult | null) => {
     const [rows, setRows] = useState<GroupStudent[]>([]);
+    const [events, setEvents] = useState<GroupEnrollmentEvent[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -44,7 +71,12 @@ export const useStudentGroupEnrollments = (year: YearOption | null, student: Cor
         try {
             setLoading(true);
             setError(null);
-            setRows(await getStudentGroupEnrollments({ academicYearId: coreYearId, personId }));
+            const [found, foundEvents] = await Promise.all([
+                getStudentGroupEnrollments({ academicYearId: coreYearId, personId, statuses: SHOWN_STATUSES }),
+                getEnrollmentEvents({ academicYearId: coreYearId, personId }),
+            ]);
+            setRows(found);
+            setEvents(foundEvents);
         } catch (err) {
             setError(getApiErrorMessage(err, "Error al cargar las inscripciones del alumno"));
         } finally {
@@ -54,6 +86,7 @@ export const useStudentGroupEnrollments = (year: YearOption | null, student: Cor
 
     useEffect(() => {
         setRows([]);
+        setEvents([]);
         setMessage(null);
         setActionError(null);
         load();
@@ -102,25 +135,25 @@ export const useStudentGroupEnrollments = (year: YearOption | null, student: Cor
             return `${current ? "Se actualizó" : "Se registró"} la inscripción${partial ? " (parcial)" : ""}`;
         });
 
-    // Drops the enrollment (the core deletes it).
-    const drop = (row: GroupStudent) =>
-        run("Dando de baja...", async () => {
-            await upsertGroupEnrollment({
-                campus_id: row.campus_id,
-                person_id: row.person_id,
-                academic_year_id: row.academic_year_id,
-                academic_stage_id: row.academic_stage_id,
-                academic_program_id: row.academic_program_id,
-                academic_modality_id: row.academic_modality_id,
-                program_year_id: row.program_year_id,
-                academic_group_id: row.academic_group_id,
-                shift: row.shift ?? null,
-                status: DROP_STATUS,
-                enrollment_type: "STUDENT",
-                enrollment_date: row.enrollment_date ? row.enrollment_date.slice(0, 10) : null,
-            });
-            return `Se dio de baja la inscripción en ${row.academic_stage_description ?? row.academic_stage_key ?? "el nivel"}`;
-        });
+    // Withdraws (BAJA), reactivates or cancels the enrollment: core tells
+    // course-graph (the student's courses and grades) in the same operation.
+    const operate = (row: GroupStudent, operation: EnrollmentOperation, input: EnrollmentOperationInput) =>
+        run(
+            operation === "BAJA"
+                ? "Dando de baja..."
+                : operation === "REACTIVACION"
+                  ? "Reactivando..."
+                  : "Cancelando...",
+            async () => {
+                if (!row.enrollment_id) throw new Error("La inscripción no tiene id");
+                const result = await applyEnrollmentOperation(row.enrollment_id, operation, input);
+                return operationMessage(
+                    operation,
+                    result,
+                    row.academic_stage_description ?? row.academic_stage_key ?? "el nivel",
+                );
+            },
+        );
 
-    return { rows, loading, error, busy, actionError, message, save, drop };
+    return { rows, events, loading, error, busy, actionError, message, save, operate };
 };

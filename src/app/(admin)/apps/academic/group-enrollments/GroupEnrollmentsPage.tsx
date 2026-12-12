@@ -14,18 +14,24 @@ import {
     getStudentCourseSummary,
     previewGroupChange,
 } from "@/services/enrollment.service";
+import {
+    EnrollmentEventCourse,
+    EnrollmentOperation,
+    EnrollmentOperationInput,
+    GroupEnrollmentEvent,
+} from "@/services/group-student.service";
 
-import { CourseDropModal, DroppedCourse } from "../components/CourseDropModal";
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { useAcademicYearOptions, useCoreGroups } from "../hooks/useCoreGroups";
 import { ensureCoursePerson, studentFullName } from "../lib/enrollmentSync";
 import { GroupEnrollmentDetails } from "../student-enrollments/components/GroupEnrollmentDetails";
 import { StudentSearchField } from "../student-enrollments/components/StudentSearchField";
+import { EnrollmentOperationModal, OperationCourse } from "./components/EnrollmentOperationModal";
 import { GroupChangeChoice, GroupChangeModal } from "./components/GroupChangeModal";
 import { GroupCoursesModal, GroupCoursesPlacement } from "./components/GroupCoursesModal";
 import { GroupEnrollmentForm } from "./components/GroupEnrollmentForm";
 import { usePlacementCatalog } from "./hooks/usePlacementCatalog";
-import { PlacementInput } from "./hooks/useStudentGroupEnrollments";
+import { PlacementInput, WITHDRAWN } from "./hooks/useStudentGroupEnrollments";
 import { useStudentGroupEnrollments } from "./hooks/useStudentGroupEnrollments";
 
 interface GroupEnrollmentsPageProps {
@@ -45,13 +51,35 @@ interface PendingChange {
     preview: GroupChangePreview;
 }
 
-// A drop of a group enrollment, with the courses of its group the student leaves.
-interface PendingDrop {
+// A withdrawal, reactivation or cancellation waiting for its data (dates,
+// reason), with the student's courses it touches.
+interface PendingOperation {
     row: GroupStudent;
-    courses: DroppedCourse[];
+    operation: EnrollmentOperation;
+    courses: OperationCourse[];
 }
 
 const isPartial = (row: GroupStudent) => row.program_year_id == null || row.academic_group_id == null;
+const isWithdrawn = (row: GroupStudent) => row.enrollment_status === WITHDRAWN;
+
+const asCourses = (courses: EnrollmentEventCourse[]): OperationCourse[] =>
+    courses
+        // a block's grades are its divisible course's
+        .filter((course) => course.subject_type !== "BLOQUE")
+        .map((course) => ({
+            key: course.course_id,
+            name: course.name,
+            detail: course.subject_id ?? undefined,
+            grades: course.grades,
+        }));
+
+const OPERATION_LABELS: Record<EnrollmentOperation, { label: string; badge: string }> = {
+    BAJA: { label: "Baja", badge: "badge-warning" },
+    REACTIVACION: { label: "Reactivación", badge: "badge-success" },
+    CANCELACION: { label: "Cancelación", badge: "badge-error" },
+};
+
+const formatDate = (value: string | null) => (value ? value.slice(0, 10).split("-").reverse().join("/") : "—");
 
 const coursePerson = (student: CoreStudentResult) => ({
     person_internal_id: student.person_internal_id,
@@ -80,9 +108,12 @@ const coursesResult = (result: GroupChangeResult) =>
 // group). Grade and group are optional: a partial enrollment can be
 // completed later. Saving one with a group asks to enroll the student in the
 // group's subjects too (GroupCoursesModal); other courses are enrolled in the
-// grupo-materia and per-student screens. Changing the group, or dropping the
-// enrollment, takes the student out of the old group's subjects (asking
-// what happens to their grades).
+// grupo-materia and per-student screens. Changing the group takes the
+// student out of the old group's subjects (asking what happens to their
+// grades). "Dar de baja" withdraws the enrollment (reversible: the grades are
+// kept, and "Reactivar" brings it back in the same group) or cancels it
+// (final: the grades are deleted); each operation is listed with its dates
+// and reason.
 export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPageProps) {
     const { years, defaultYear, error: yearsError } = useAcademicYearOptions({ keep: initial.year });
     const coreGroups = useCoreGroups();
@@ -90,7 +121,7 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
     const [yearValue, setYearValue] = useState(initial.year ?? "");
     const [student, setStudent] = useState<CoreStudentResult | null>(null);
     const [editing, setEditing] = useState<Editing>(null);
-    const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+    const [pendingOperation, setPendingOperation] = useState<PendingOperation | null>(null);
     const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
     // the student's courses being read or changed (course-graph), and its error
     const [working, setWorking] = useState(false);
@@ -105,7 +136,10 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
     }, [yearValue, defaultYear]);
 
     const year = years.find((option) => option.value === yearValue) ?? null;
-    const { rows, loading, error, busy, actionError, message, save, drop } = useStudentGroupEnrollments(year, student);
+    const { rows, events, loading, error, busy, actionError, message, save, operate } = useStudentGroupEnrollments(
+        year,
+        student,
+    );
 
     // A new year or student closes the form.
     useEffect(() => {
@@ -216,25 +250,27 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
         }
     };
 
-    // "Dar de baja": the group's courses the student leaves, with their grades.
-    const askDrop = async (row: GroupStudent) => {
+    // "Dar de baja" (or cancel) an active enrollment: the student's courses of
+    // the year, with their grades; "Reactivar" or cancel a withdrawn one: the
+    // courses it left (kept with its last baja).
+    const askOperation = async (row: GroupStudent, operation: EnrollmentOperation) => {
         setCoursesMessage(null);
         setCoursesError(null);
-        if (!student || !row.academic_group_key) return setPendingDrop({ row, courses: [] });
+        if (isWithdrawn(row)) {
+            const lastWithdrawal = events.find(
+                (event) => event.group_enrollment_id === row.enrollment_id && event.operation === "BAJA",
+            );
+            return setPendingOperation({ row, operation, courses: asCourses(lastWithdrawal?.snapshot.courses ?? []) });
+        }
+        if (!student) return;
         setWorking(true);
         try {
             const courses = await getStudentCourseSummary({
                 schoolId: getOrgConfig().schoolId,
                 personId: student.person_internal_id,
                 academicYearId: yearValue,
-                groupId: row.academic_group_key,
             });
-            setPendingDrop({
-                row,
-                courses: courses
-                    .filter((course) => course.subject_type !== "BLOQUE")
-                    .map((course) => ({ ...course, key: course.course_id, detail: course.subject_id })),
-            });
+            setPendingOperation({ row, operation, courses: asCourses(courses) });
         } catch (err) {
             setCoursesError(getApiErrorMessage(err, "No se pudieron leer las materias del alumno"));
         } finally {
@@ -242,26 +278,9 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
         }
     };
 
-    const confirmDrop = async () => {
-        if (!pendingDrop || !student) return;
-        const { row, courses } = pendingDrop;
-        setWorking(true);
-        try {
-            if (!(await drop(row)) || courses.length === 0) return;
-            const result = await applyGroupChange({
-                schoolId: getOrgConfig().schoolId,
-                personId: student.person_internal_id,
-                moves: [],
-                drops: courses.map((course) => course.key),
-                enroll: [],
-            });
-            setCoursesMessage(coursesResult(result) || null);
-        } catch (err) {
-            setCoursesError(getApiErrorMessage(err, "Se dio de baja la inscripción, pero no sus materias"));
-        } finally {
-            setWorking(false);
-            setPendingDrop(null);
-        }
+    const confirmOperation = async (operation: EnrollmentOperation, input: EnrollmentOperationInput) => {
+        if (!pendingOperation) return;
+        if (await operate(pendingOperation.row, operation, input)) setPendingOperation(null);
     };
 
     const ready = !!year && !!student;
@@ -350,32 +369,57 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
                                                     <span className="font-medium">
                                                         {row.academic_stage_description ?? row.academic_stage_key}
                                                     </span>
-                                                    {isPartial(row) && (
-                                                        <span className="badge badge-info badge-sm">parcial</span>
+                                                    {isWithdrawn(row) ? (
+                                                        <span className="badge badge-warning badge-sm">baja</span>
+                                                    ) : (
+                                                        isPartial(row) && (
+                                                            <span className="badge badge-info badge-sm">parcial</span>
+                                                        )
                                                     )}
                                                 </div>
-                                                <div className="flex gap-1">
-                                                    <button
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() => setEditing({ current: row })}
-                                                        disabled={!!busy || !!editing || catalogsLoading}>
-                                                        <span className="iconify lucide--pencil size-4"></span>
-                                                        {isPartial(row) ? "Completar" : "Editar"}
-                                                    </button>
-                                                    <button
-                                                        className="btn btn-ghost btn-xs text-error"
-                                                        onClick={() => askDrop(row)}
-                                                        disabled={!!busy || !!editing || working}>
-                                                        <span className="iconify lucide--user-minus size-4"></span>
-                                                        Dar de baja
-                                                    </button>
-                                                </div>
+                                                {isWithdrawn(row) ? (
+                                                    <div className="flex gap-1">
+                                                        <button
+                                                            className="btn btn-ghost btn-xs text-primary"
+                                                            onClick={() => askOperation(row, "REACTIVACION")}
+                                                            disabled={!!busy || !!editing || working}>
+                                                            <span className="iconify lucide--rotate-ccw size-4"></span>
+                                                            Reactivar
+                                                        </button>
+                                                        <button
+                                                            className="btn btn-ghost btn-xs text-error"
+                                                            onClick={() => askOperation(row, "CANCELACION")}
+                                                            disabled={!!busy || !!editing || working}>
+                                                            <span className="iconify lucide--x-circle size-4"></span>
+                                                            Cancelar inscripción
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex gap-1">
+                                                        <button
+                                                            className="btn btn-ghost btn-xs"
+                                                            onClick={() => setEditing({ current: row })}
+                                                            disabled={!!busy || !!editing || catalogsLoading}>
+                                                            <span className="iconify lucide--pencil size-4"></span>
+                                                            {isPartial(row) ? "Completar" : "Editar"}
+                                                        </button>
+                                                        <button
+                                                            className="btn btn-ghost btn-xs text-error"
+                                                            onClick={() => askOperation(row, "BAJA")}
+                                                            disabled={!!busy || !!editing || working}>
+                                                            <span className="iconify lucide--user-minus size-4"></span>
+                                                            Dar de baja
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                             <GroupEnrollmentDetails enrollment={row} yearValue={yearValue} />
                                         </div>
                                     ))}
                                 </div>
                             )}
+
+                            {!loading && events.length > 0 && <EnrollmentEvents events={events} />}
                         </div>
                     </div>
                 )}
@@ -418,28 +462,70 @@ export default function GroupEnrollmentsPage({ initial }: GroupEnrollmentsPagePr
                 />
             )}
 
-            <CourseDropModal
-                isOpen={!!pendingDrop}
-                title="Dar de baja"
-                confirmLabel="Dar de baja"
-                intro={
-                    <>
-                        ¿Dar de baja la inscripción de <strong>{student ? studentFullName(student) : ""}</strong> en{" "}
-                        <strong>
-                            {pendingDrop?.row.academic_stage_description ?? pendingDrop?.row.academic_stage_key}
-                            {pendingDrop?.row.academic_group_key ? ` (${pendingDrop.row.academic_group_key})` : ""}
-                        </strong>{" "}
-                        en el ciclo {yearValue}?{" "}
-                        {pendingDrop?.courses.length
-                            ? "También se da de baja de las materias del grupo; sus calificaciones se eliminan y no aparecerán en actas ni boletas:"
-                            : "No tiene materias del grupo inscritas."}
-                    </>
-                }
-                courses={pendingDrop?.courses ?? []}
-                saving={!!busy || working}
-                onCancel={() => setPendingDrop(null)}
-                onConfirm={confirmDrop}
-            />
+            {student && pendingOperation && (
+                <EnrollmentOperationModal
+                    key={`${pendingOperation.row.enrollment_id}-${pendingOperation.operation}`}
+                    operation={pendingOperation.operation}
+                    studentName={studentFullName(student)}
+                    placement={`${pendingOperation.row.academic_stage_description ?? pendingOperation.row.academic_stage_key ?? ""}${
+                        pendingOperation.row.academic_group_key ? ` (${pendingOperation.row.academic_group_key})` : ""
+                    }, ciclo ${yearValue}`}
+                    courses={pendingOperation.courses}
+                    saving={!!busy || working}
+                    onCancel={() => setPendingOperation(null)}
+                    onConfirm={confirmOperation}
+                />
+            )}
         </>
+    );
+}
+
+// The student's withdrawals, reactivations and cancellations in the year
+// (those of a cancelled enrollment too), newest first.
+function EnrollmentEvents({ events }: { events: GroupEnrollmentEvent[] }) {
+    return (
+        <div className="border-base-300 mt-6 border-t pt-4">
+            <h3 className="mb-2 font-semibold">Movimientos del ciclo</h3>
+            <div className="overflow-x-auto">
+                <table className="table-sm table">
+                    <thead>
+                        <tr>
+                            <th>Movimiento</th>
+                            <th>Fecha</th>
+                            <th>Fecha efectiva</th>
+                            <th>Motivo</th>
+                            <th>Registró</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {events.map((event) => (
+                            <tr key={event.id}>
+                                <td className="whitespace-nowrap">
+                                    <span
+                                        className={`badge badge-sm badge-soft ${OPERATION_LABELS[event.operation].badge}`}>
+                                        {OPERATION_LABELS[event.operation].label}
+                                    </span>
+                                    {event.source === "SYNC" && (
+                                        <span className="text-base-content/50 ml-1 text-xs">(sistema escolar)</span>
+                                    )}
+                                </td>
+                                <td>{formatDate(event.operation_date)}</td>
+                                <td>{formatDate(event.effective_date)}</td>
+                                <td className="min-w-48">
+                                    {event.reason ?? <span className="text-base-content/40">—</span>}
+                                    {event.notes && <div className="text-base-content/60 text-xs">{event.notes}</div>}
+                                </td>
+                                <td className="text-sm whitespace-nowrap">
+                                    {event.created_by_name ?? event.created_by ?? "—"}
+                                    <div className="text-base-content/50 text-xs">
+                                        {new Date(event.created).toLocaleString("es-MX")}
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     );
 }

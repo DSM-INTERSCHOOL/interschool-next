@@ -245,10 +245,12 @@ export function GroupEnrollmentForm({
     // Creating in a stage where the student already has an enrollment
     // replaces it.
     const replaces = !current && existing.find((row) => row.academic_stage_id === stageId);
+    // a withdrawn one (baja) isn't replaced: it's reactivated, in its group
+    const withdrawn = !!replaces && replaces.enrollment_status === "BAJA";
     const partial = stageId != null && (programYearId == null || !form.groupId);
     // (with a single campus it's that one)
     const needsCampus = campuses.length !== 1 || !form.campusId;
-    const canSave = stageId != null && !!form.campusId && !saving;
+    const canSave = stageId != null && !!form.campusId && !saving && !withdrawn;
 
     const submit = () => {
         if (!canSave || stageId == null) return;
@@ -350,11 +352,19 @@ export function GroupEnrollmentForm({
                         Se puede completar después.
                     </p>
                 )}
-                {replaces && (
+                {withdrawn ? (
                     <p className="text-warning mt-2 text-sm">
-                        El alumno ya tiene una inscripción en este nivel en el ciclo
-                        {replaces.academic_group_key ? ` (${replaces.academic_group_key})` : ""}: se reemplaza.
+                        El alumno tiene una baja en este nivel en el ciclo
+                        {replaces.academic_group_key ? ` (${replaces.academic_group_key})` : ""}: reactívala desde su
+                        inscripción.
                     </p>
+                ) : (
+                    replaces && (
+                        <p className="text-warning mt-2 text-sm">
+                            El alumno ya tiene una inscripción en este nivel en el ciclo
+                            {replaces.academic_group_key ? ` (${replaces.academic_group_key})` : ""}: se reemplaza.
+                        </p>
+                    )
                 )}
 
                 <div className="mt-4 flex justify-end gap-2">
