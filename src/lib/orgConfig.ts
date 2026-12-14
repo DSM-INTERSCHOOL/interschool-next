@@ -71,6 +71,7 @@ export const TENANT_TO_SCHOOL_ID: Record<string, string> = {
     ccolumbia: "1017",
     plata: "1018",
     nitamani: "1019",
+    emlider: "1020",
 };
 
 export const isValidPortalName = (value: string): value is PortalName =>
@@ -178,6 +179,10 @@ export const schoolMap: Record<string, SchoolInfo> = {
     "1019": {
         school_name: "NITAMANI",
         school_image: ""
+    },
+    "1020": {
+        school_name: "EMLIDER",
+        school_image: ""
     }
 };
 
@@ -281,6 +286,11 @@ export const schoolMap: Record<string, SchoolInfo> = {
             "MT": "https://mt.nitamani.interschool.mx",
             "ST": "https://al.nitamani.interschool.mx",
             "TC": "https://pr.nitamani.interschool.mx"
+        },
+        "1020": {
+            "MT": "https://mt.emlider.interschool.mx",
+            "ST": "https://al.emlider.interschool.mx",
+            "TC": "https://pr.emlider.interschool.mx"
         }
     }
 
