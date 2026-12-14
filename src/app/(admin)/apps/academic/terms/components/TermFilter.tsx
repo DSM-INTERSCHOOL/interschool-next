@@ -141,7 +141,9 @@ export function TermFilter({
                                     Datos del curso con <code>@</code>: <code>@grupo</code> (clave, p. ej.{" "}
                                     <code>&quot;PR1A&quot;</code>), <code>@grado</code>, <code>@nivel</code>,{" "}
                                     <code>@programa</code>, <code>@materia</code>, <code>@tipo_materia</code>,{" "}
-                                    <code>@ciclo</code>. Por ejemplo <code>@grado = 1 Y F__4 &lt; 3</code>.
+                                    <code>@ciclo</code>, <code>@horas</code> (horas totales, un número). Por ejemplo{" "}
+                                    <code>@grado = 1 Y F__4 &lt; 3</code>. Los de otra materia, con su clave:{" "}
+                                    <code>MAT!@horas</code>.
                                 </li>
                                 <li>Un valor vacío hace falsa la comparación; VACIO(x) y VALOR(x; 0) lo manejan.</li>
                             </ul>

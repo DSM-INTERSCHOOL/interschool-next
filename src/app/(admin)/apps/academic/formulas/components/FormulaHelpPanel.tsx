@@ -46,7 +46,9 @@ export function FormulaHelpPanel({ help, onInsert }: FormulaHelpPanelProps) {
                     </div>
                     <div className="text-base-content/60 mt-1 text-xs">
                         Del grupo y curso que se calcula, igual en todos los periodos:{" "}
-                        <code>SI(@grado = 1, PROM(C__1:C__3), C__3)</code>, <code>@grupo = &quot;PR1A&quot;</code>.
+                        <code>SI(@grado = 1, PROM(C__1:C__3), C__3)</code>, <code>@grupo = &quot;PR1A&quot;</code>. Los
+                        de otra materia, con su clave como las calificaciones:{" "}
+                        <code>PONDERADO(MAT!C__1, MAT!@horas, ESP!C__1, ESP!@horas)</code>.
                     </div>
                 </div>
             )}

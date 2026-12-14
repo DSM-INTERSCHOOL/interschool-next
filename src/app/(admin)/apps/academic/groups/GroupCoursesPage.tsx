@@ -370,6 +370,9 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                             <th>Materia</th>
                                             <th>Tipo</th>
                                             <th>Profesor</th>
+                                            <th className="text-center" title="Horas efectivas de clase">
+                                                Horas
+                                            </th>
                                             <th className="text-center">Inscritos</th>
                                             <th className="text-right">Acciones</th>
                                         </tr>
@@ -498,6 +501,13 @@ export default function GroupCoursesPage({ groupKey, initialYear }: GroupCourses
                                                                     />
                                                                 ))}
                                                             </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="text-center">
+                                                        {course.total_hours != null ? (
+                                                            course.total_hours
+                                                        ) : (
+                                                            <span className="text-base-content/40">—</span>
                                                         )}
                                                     </td>
                                                     <td className="text-center">

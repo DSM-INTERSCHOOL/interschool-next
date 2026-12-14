@@ -25,6 +25,8 @@ export interface CourseRead {
     department_id?: string | null;
     category_id?: string | null;
     faculty_id?: string | null;
+    // hours of class actually given to the group in the year
+    total_hours?: number | null;
 }
 
 // Course with its sub-courses (`merge_courses=true&include_leaves=true`).
@@ -66,6 +68,8 @@ export interface CourseUpdate {
     label_group_id?: string | null;
     position?: number | null;
     divisible?: boolean;
+    // null empties it
+    total_hours?: number | null;
 }
 
 export interface TermOption {

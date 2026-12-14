@@ -23,6 +23,7 @@ export function CourseFormModal({ target, onClose, onSaved }: CourseFormModalPro
     const [position, setPosition] = useState("");
     const [labelGroupId, setLabelGroupId] = useState("");
     const [divisible, setDivisible] = useState(false);
+    const [totalHours, setTotalHours] = useState("");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +35,7 @@ export function CourseFormModal({ target, onClose, onSaved }: CourseFormModalPro
         setPosition(course.position != null ? String(course.position) : "");
         setLabelGroupId(course.label_group_id ?? "");
         setDivisible(!!course.divisible);
+        setTotalHours(course.total_hours != null ? String(course.total_hours) : "");
     }, [target]);
 
     const handleSave = async () => {
@@ -42,6 +44,9 @@ export function CourseFormModal({ target, onClose, onSaved }: CourseFormModalPro
         if (!name.trim()) return setError("Escribe el nombre de la materia");
         if (positionValue !== null && !Number.isInteger(positionValue))
             return setError("La posición debe ser un número entero");
+        const hoursValue = totalHours.trim() === "" ? null : Number(totalHours);
+        if (hoursValue !== null && (!Number.isFinite(hoursValue) || hoursValue < 0))
+            return setError("Las horas efectivas deben ser un número mayor o igual a 0");
         try {
             setSaving(true);
             setError(null);
@@ -54,6 +59,7 @@ export function CourseFormModal({ target, onClose, onSaved }: CourseFormModalPro
                     position: positionValue,
                     label_group_id: labelGroupId.trim() || null,
                     divisible,
+                    total_hours: hoursValue,
                 },
             });
             onSaved();
@@ -88,6 +94,15 @@ export function CourseFormModal({ target, onClose, onSaved }: CourseFormModalPro
                         hint="Orden de la materia en las boletas y listas."
                     />
                     <TextField label="Etiqueta del grupo" value={labelGroupId} onChange={setLabelGroupId} />
+                    <TextField
+                        label="Horas efectivas de clase"
+                        type="number"
+                        value={totalHours}
+                        onChange={setTotalHours}
+                        step="any"
+                        inputMode="decimal"
+                        hint="Horas de clase impartidas al grupo en el ciclo. Vacío: sin capturar."
+                    />
                     <CheckboxField
                         label="Divisible en bloques"
                         checked={divisible}
