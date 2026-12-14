@@ -125,6 +125,10 @@ export interface DatasetQuery {
     as_of?: string | null;
     /** a boleta with every grade, its terms published or not (the date ignored) */
     ignore_publication?: boolean;
+    /** a class list's empty grid: how many columns (0 to 40; null: the format's) */
+    grid_columns?: number | null;
+    /** a group's class list with its withdrawn students (bajas) too */
+    include_withdrawn?: boolean;
 }
 
 /** A column of an acta of a course with its children (shape COLUMNS), or a course of its tree (TREE). */
@@ -497,4 +501,49 @@ export interface ReportCardDataset {
     header_levels: number;
     freshness: Freshness;
     groups: ReportCard[];
+}
+
+// ---- Class lists (datasets academic.group_enrollment and
+// academic.subject_enrollment): the students without grades, with an
+// empty grid to fill by hand.
+
+export interface ClassListOptions {
+    grid_columns: number;
+    page: { orientation: "PORTRAIT" | "LANDSCAPE" };
+}
+
+export interface ClassListRow {
+    number: number;
+    person_id: string;
+    legacy_person_id?: string | null;
+    student_name: string | null;
+    /** a group's list */
+    status?: string;
+    withdrawn?: boolean;
+    withdrawn_on?: string | null;
+    /** a subject's list: a divisible course's specialty, a block's student group */
+    specialty?: string | null;
+    student_group?: string | null;
+}
+
+export interface ClassListGroup {
+    key: Record<string, string | null>;
+    header: ReportGroup["header"] & {
+        academic_stage_id?: string | null;
+        program_year_id?: string | null;
+    };
+    /** the active students (without the bajas) */
+    students: number;
+    /** a group's list: its bajas (when they're included) */
+    withdrawn?: number;
+    rows?: ClassListRow[];
+}
+
+export interface ClassListDataset {
+    dataset: string;
+    format: { code: string; name: string; template: string; output_formats: ReportOutput[] } | null;
+    grid_columns: number;
+    include_withdrawn?: boolean;
+    freshness: Freshness | null;
+    groups: ClassListGroup[];
 }

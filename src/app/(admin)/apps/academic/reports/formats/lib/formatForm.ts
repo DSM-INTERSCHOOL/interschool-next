@@ -26,7 +26,22 @@ export const REPORT_TYPES: { value: string; label: string; dataset: string; temp
         dataset: "academic.report_card",
         template: "academic/boletas/BoletaGenerica",
     },
+    {
+        value: "INSCRIPCION_GRUPO",
+        label: "Lista por grupo (inscripción a grupo)",
+        dataset: "academic.group_enrollment",
+        template: "academic/listas/ListaGenerica",
+    },
+    {
+        value: "INSCRIPCION_MATERIA",
+        label: "Lista por materia (inscripción a materia)",
+        dataset: "academic.subject_enrollment",
+        template: "academic/listas/ListaGenerica",
+    },
 ];
+
+// The class lists' datasets (their options: the grid's columns and the page).
+export const CLASS_LIST_DATASETS = ["academic.group_enrollment", "academic.subject_enrollment"];
 
 export const reportTypeLabel = (value: string) => REPORT_TYPES.find((type) => type.value === value)?.label ?? value;
 

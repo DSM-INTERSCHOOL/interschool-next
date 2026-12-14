@@ -1,5 +1,6 @@
 import {
     AcademicDataset,
+    ClassListDataset,
     ConcentrateDataset,
     DatasetInfo,
     DatasetQuery,
@@ -123,6 +124,29 @@ export const getReportCardDataset = async (query: DatasetQuery, includeRows = tr
     return response.data;
 };
 
+export const GROUP_LIST_DATASET = "academic.group_enrollment";
+export const SUBJECT_LIST_DATASET = "academic.subject_enrollment";
+
+// Class lists (of each group, or of each subject of a group): with their
+// students or without them (to list them).
+export const getClassListDataset = async (
+    dataset: string,
+    query: DatasetQuery,
+    includeRows = true,
+): Promise<ClassListDataset> => {
+    const response = await api.post<ClassListDataset>(`${schoolPath()}/reports/datasets/${dataset}`, clean(query), {
+        params: { include_rows: includeRows },
+    });
+    return response.data;
+};
+
+const PRINT_NAMES: Record<string, string> = {
+    [CONCENTRATE_DATASET]: "concentrado",
+    [REPORT_CARD_DATASET]: "boletas",
+    [GROUP_LIST_DATASET]: "lista-grupo",
+    [SUBJECT_LIST_DATASET]: "lista-materia",
+};
+
 const fileNameOf = (disposition: string | undefined, fallback: string) =>
     /filename="?([^";]+)"?/.exec(disposition ?? "")?.[1] ?? fallback;
 
@@ -143,7 +167,7 @@ export const printAcademicReport = async (query: DatasetQuery, output: ReportOut
         link.href = url;
         link.download = fileNameOf(
             response.headers["content-disposition"],
-            `${dataset === CONCENTRATE_DATASET ? "concentrado" : dataset === REPORT_CARD_DATASET ? "boletas" : "acta"}.${output.toLowerCase()}`,
+            `${(dataset && PRINT_NAMES[dataset]) || "acta"}.${output.toLowerCase()}`,
         );
         link.click();
     }

@@ -7,6 +7,7 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { useAppRouter as useRouter } from "@/hooks/useAppRouter";
 import {
     AcademicReportOptions,
+    ClassListOptions,
     ConcentrateOptions,
     DatasetInfo,
     ReportCardOptions,
@@ -31,10 +32,12 @@ import {
 } from "../../components/FormFields";
 import { useAcademicOptions } from "../../hooks/useAcademicOptions";
 import { ActaOptionsFields } from "./components/ActaOptionsFields";
+import { ClassListOptionsFields } from "./components/ClassListOptionsFields";
 import { ConcentrateOptionsFields } from "./components/ConcentrateOptionsFields";
 import { ReportCardOptionsFields } from "./components/ReportCardOptionsFields";
 import { toggle } from "./components/TermsFields";
 import {
+    CLASS_LIST_DATASETS,
     FormatForm,
     OUTPUTS,
     REPORT_FORMATS_PATH,
@@ -376,6 +379,14 @@ export default function ReportFormatFormPage({ code, fromCode, customize }: Repo
                 {form.dataset === "academic.report_card" && (
                     <ReportCardOptionsFields
                         options={form.options as unknown as ReportCardOptions}
+                        onChange={(options) => set("options", options as unknown as Record<string, unknown>)}
+                        disabled={readOnly}
+                    />
+                )}
+
+                {CLASS_LIST_DATASETS.includes(form.dataset ?? "") && (
+                    <ClassListOptionsFields
+                        options={form.options as unknown as ClassListOptions}
                         onChange={(options) => set("options", options as unknown as Record<string, unknown>)}
                         disabled={readOnly}
                     />

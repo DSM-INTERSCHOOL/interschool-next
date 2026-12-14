@@ -72,6 +72,8 @@ const GROUPS: RouteGroup[] = [
             { label: "Actas de calificaciones (reportes)", path: `${BASE}/reports/actas` },
             { label: "Concentrados de calificaciones (reportes)", path: `${BASE}/reports/concentrados` },
             { label: "Boletas de calificaciones (reportes)", path: `${BASE}/reports/boletas` },
+            { label: "Listas por grupo (reportes)", path: `${BASE}/reports/group-enrollment` },
+            { label: "Listas por materia (reportes)", path: `${BASE}/reports/subject-enrollment` },
             { label: "Configuración (PR)", path: `${BASE}/grade-configs?stage=PR` },
             { label: "Nueva configuración", path: `${BASE}/grade-configs/create` },
         ],
