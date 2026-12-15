@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { CatalogItem } from "@/interfaces/IAcademicCatalog";
-import { AcademicStageKey } from "@/interfaces/IAcademicStage";
 import { getOrgConfig } from "@/lib/orgConfig";
 import { getAcademicModalities } from "@/services/academic-modality.service";
 import { getAcademicPrograms } from "@/services/academic-program.service";
@@ -30,18 +29,6 @@ export interface ModalityOption extends SelectOption {
     programKey?: string;
 }
 
-// Used when the core API (academic stages) isn't reachable, so forms and
-// filters still work with the keys the course-graph data uses.
-const FALLBACK_STAGES: SelectOption[] = [
-    { value: AcademicStageKey.FID, label: "FID" },
-    { value: AcademicStageKey.DAYCARE, label: "DAYCARE" },
-    { value: AcademicStageKey.MATERNAL, label: "MATERNAL" },
-    { value: AcademicStageKey.KINDER, label: "KINDER" },
-    { value: AcademicStageKey.PRIMARIA, label: "PRIMARIA" },
-    { value: AcademicStageKey.SECUNDARIA, label: "SECUNDARIA" },
-    { value: AcademicStageKey.BACHILLERATO, label: "BACHILLERATO" },
-];
-
 const toOptions = (items: CatalogItem[]): SelectOption[] =>
     items.map((item) => ({ value: item.id, label: item.name || item.id }));
 
@@ -54,7 +41,7 @@ const settledOr = <T>(result: PromiseSettledResult<T>, fallback: T): T =>
 // see useCampusSelection) only the stages, programs and modalities of that
 // campus ("": none chosen yet, nothing); without it, every one (forms).
 export const useAcademicOptions = (campusFilter?: string) => {
-    const [allStages, setStages] = useState<(SelectOption & WithCampuses)[]>(FALLBACK_STAGES);
+    const [allStages, setStages] = useState<(SelectOption & WithCampuses)[]>([]);
     const [academies, setAcademies] = useState<SelectOption[]>([]);
     const [categories, setCategories] = useState<SelectOption[]>([]);
     const [departments, setDepartments] = useState<SelectOption[]>([]);
@@ -77,7 +64,8 @@ export const useAcademicOptions = (campusFilter?: string) => {
                     getAllCatalogItems({ schoolId, catalog: "departments" }),
                     getAllCatalogItems({ schoolId, catalog: "faculties" }),
                 ]);
-            if (stageRes.status === "fulfilled" && stageRes.value.length > 0) {
+            // Only the core's stages (the user's, by access scope): none → empty list
+            if (stageRes.status === "fulfilled") {
                 setStages(
                     stageRes.value.map((stage) => ({
                         value: stage.academic_stage_key,
@@ -115,7 +103,6 @@ export const useAcademicOptions = (campusFilter?: string) => {
         load();
     }, []);
 
-    // (the fallback stages, with no campuses, aren't narrowed)
     const stages = useMemo(
         () => (stagesFromCore ? allStages.filter((stage) => inCampus(stage.campusIds, campusFilter)) : allStages),
         [allStages, stagesFromCore, campusFilter],
