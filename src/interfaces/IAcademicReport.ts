@@ -14,12 +14,17 @@ export interface ReportColumn {
 export interface AcademicReportOptions {
     terms: { selection: TermSelection; types: string[] | null };
     columns: ReportColumn[];
-    layout: "STUDENT_TERMS" | "TERM_STUDENTS";
+    /** TERM_COLUMNS: a row per student, the terms as columns */
+    layout: "STUDENT_TERMS" | "TERM_STUDENTS" | "TERM_COLUMNS";
     group_by: string[];
     order_by: string[] | null;
     levels: "ROOT" | "ALL";
     teacher_roles: string[];
     page?: { orientation?: string };
+    /** TERM_COLUMNS: the average of the regular terms and the final (the final term's grade, else the average or empty) */
+    average?: { show: boolean; label: string };
+    final?: { show: boolean; label: string; fallback: "AVERAGE" | "NONE" };
+    rounding?: { operation: "HALF_UP" | "HALF_DOWN" | "TRUNCATE"; decimals: number };
 }
 
 export interface ReportFormat {
@@ -174,6 +179,10 @@ export interface ReportRow {
     /** shape COLUMNS: the values of each child (by course) and the course's own */
     cells?: Record<string, Record<string, unknown>>;
     own?: Record<string, unknown>;
+    /** shape TERM_COLUMNS: each column's value (by its id), the failing ones and where each final comes from */
+    values?: Record<string, unknown>;
+    failed?: string[];
+    final_source?: Record<string, "RECORD" | "COMPUTED">;
     [field: string]: unknown;
 }
 
@@ -209,7 +218,23 @@ export interface ReportGroup {
     terms: ReportTerm[];
     students: number;
     provisional: boolean;
+    /** shape TERM_COLUMNS: the table's columns */
+    columns?: TermColumn[];
     rows?: ReportRow[];
+}
+
+/** A column of an acta with the terms as columns: the titles over it (outer first) and its own. */
+export interface TermColumn {
+    id: string;
+    kind: "TERM" | "AVERAGE" | "FINAL";
+    term_id: string | null;
+    /** null: the acta's course (with sub-courses as columns, its own grade) */
+    course_id: string | null;
+    field: string;
+    own: boolean;
+    text: boolean;
+    label: string;
+    groups: { id: string; name: string }[];
 }
 
 export interface Freshness {
@@ -228,7 +253,7 @@ export interface AcademicDataset {
     term_ids?: string[] | null;
     columns: ReportColumn[];
     layout: string;
-    shape?: "LONG" | "PIVOT" | "COLUMNS" | "TREE";
+    shape?: "LONG" | "PIVOT" | "COLUMNS" | "TREE" | "TERM_COLUMNS";
     freshness: Freshness;
     groups: ReportGroup[];
 }

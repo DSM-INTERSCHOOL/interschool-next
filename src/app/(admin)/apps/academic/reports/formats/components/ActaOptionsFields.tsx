@@ -2,10 +2,13 @@
 
 import { AcademicReportOptions, ReportColumn } from "@/interfaces/IAcademicReport";
 
-import { CheckboxField, FieldShell, FormSection, SelectField } from "../../../components/FormFields";
+import { CheckboxField, FieldShell, FormSection, SelectField, TextField } from "../../../components/FormFields";
+import { ROUNDING_OPTIONS } from "../../../grade-configs/constants";
 import { TERM_TYPE_OPTIONS } from "../../../terms/constants";
 import {
-    LAYOUT_OPTIONS,
+    ACTA_FINAL_FALLBACK_OPTIONS,
+    ACTA_LAYOUT_OPTIONS,
+    DECIMALS_OPTIONS,
     LEVELS_OPTIONS,
     ORIENTATION_OPTIONS,
     TEACHER_ROLE_OPTIONS,
@@ -28,6 +31,11 @@ export function ActaOptionsFields({ options, fields, onChange, disabled }: ActaO
     const set = <K extends keyof AcademicReportOptions>(key: K, value: AcademicReportOptions[K]) =>
         onChange({ ...options, [key]: value });
     const columns = options.columns ?? [];
+    // a row per student, the terms as columns: with the average and final columns
+    const termColumns = options.layout === "TERM_COLUMNS";
+    const average = options.average ?? { show: true, label: "Promedio" };
+    const final = options.final ?? { show: true, label: "Final", fallback: "AVERAGE" as const };
+    const rounding = options.rounding ?? { operation: "HALF_UP" as const, decimals: 1 };
     const offered = new Set(columns.map((column) => column.field));
     // the offered columns in their order, then the others
     const rows: { column: ReportColumn; offered: boolean }[] = [
@@ -153,7 +161,7 @@ export function ActaOptionsFields({ options, fields, onChange, disabled }: ActaO
                     <SelectField
                         label="Renglones"
                         value={options.layout}
-                        options={LAYOUT_OPTIONS}
+                        options={ACTA_LAYOUT_OPTIONS}
                         onChange={(value) =>
                             set("layout", (value || "STUDENT_TERMS") as AcademicReportOptions["layout"])
                         }
@@ -176,6 +184,88 @@ export function ActaOptionsFields({ options, fields, onChange, disabled }: ActaO
                         placeholder="Elige"
                         disabled={disabled}
                     />
+                    {termColumns && (
+                        <>
+                            <FieldShell
+                                label="Columna de promedio"
+                                hint="El promedio de los periodos impresos (sin el final), redondeado como se indica">
+                                <CheckboxField
+                                    label="Mostrar"
+                                    checked={average.show}
+                                    onChange={(checked) => set("average", { ...average, show: checked })}
+                                    disabled={disabled}
+                                />
+                                {average.show && (
+                                    <TextField
+                                        label="Título"
+                                        value={average.label}
+                                        onChange={(value) => set("average", { ...average, label: value })}
+                                        disabled={disabled}
+                                    />
+                                )}
+                            </FieldShell>
+                            <FieldShell
+                                label="Columna final"
+                                hint="La calificación del periodo final (calculada por su fórmula); sin columna final, el periodo final va como un periodo más">
+                                <CheckboxField
+                                    label="Mostrar"
+                                    checked={final.show}
+                                    onChange={(checked) => set("final", { ...final, show: checked })}
+                                    disabled={disabled}
+                                />
+                                {final.show && (
+                                    <>
+                                        <TextField
+                                            label="Título"
+                                            value={final.label}
+                                            onChange={(value) => set("final", { ...final, label: value })}
+                                            disabled={disabled}
+                                        />
+                                        <SelectField
+                                            label="Sin calificación final (o sin periodo final)"
+                                            value={final.fallback}
+                                            options={ACTA_FINAL_FALLBACK_OPTIONS}
+                                            onChange={(value) =>
+                                                set("final", {
+                                                    ...final,
+                                                    fallback: (value || "AVERAGE") as typeof final.fallback,
+                                                })
+                                            }
+                                            placeholder="Elige"
+                                            disabled={disabled}
+                                        />
+                                    </>
+                                )}
+                            </FieldShell>
+                            {(average.show || (final.show && final.fallback === "AVERAGE")) && (
+                                <div className="grid grid-cols-2 gap-3 md:col-span-2 md:max-w-xl">
+                                    <SelectField
+                                        label="Redondeo del promedio"
+                                        value={rounding.operation}
+                                        options={ROUNDING_OPTIONS}
+                                        onChange={(value) =>
+                                            set("rounding", {
+                                                ...rounding,
+                                                operation: (value || "HALF_UP") as typeof rounding.operation,
+                                            })
+                                        }
+                                        placeholder="Elige"
+                                        disabled={disabled}
+                                    />
+                                    <SelectField
+                                        label="Decimales"
+                                        value={String(rounding.decimals)}
+                                        options={DECIMALS_OPTIONS}
+                                        onChange={(value) =>
+                                            set("rounding", { ...rounding, decimals: Number(value) || 0 })
+                                        }
+                                        placeholder="Elige"
+                                        disabled={disabled}
+                                    />
+                                </div>
+                            )}
+                        </>
+                    )}
                     <FieldShell label="Profesores en el encabezado" hint="Los roles de los profesores que se muestran">
                         <div className="flex flex-wrap gap-x-4">
                             {TEACHER_ROLE_OPTIONS.map((role) => (

@@ -107,9 +107,16 @@ export default function ActasPage() {
     const options = format?.options ?? defaultOptions;
     const selection = options?.terms.selection ?? "BOTH";
     const formatOutputs = format?.output_formats ?? (["PDF", "XLSX", "CSV"] as ReportOutput[]);
+    // a row per student, the terms as columns: not with the whole tree
+    const termColumns = options?.layout === "TERM_COLUMNS";
     // the whole tree: too wide for a page, only Excel
-    const wholeTree = withSubcourses && subcourseMode === "TREE";
+    const wholeTree = withSubcourses && subcourseMode === "TREE" && !termColumns;
     const outputs = wholeTree ? formatOutputs.filter((output) => output === "XLSX") : formatOutputs;
+
+    // a format with the terms as columns doesn't print the whole tree
+    useEffect(() => {
+        if (termColumns && subcourseMode === "TREE") setSubcourseMode("ROWS");
+    }, [termColumns, subcourseMode]);
 
     useEffect(() => {
         getDatasetInfo()
@@ -190,7 +197,7 @@ export default function ActasPage() {
             ...termQuery,
             columns,
             ...(withSubcourses
-                ? subcourseMode === "TREE"
+                ? subcourseMode === "TREE" && !termColumns
                     ? { subcourses: subcourseMode }
                     : {
                           subcourses: subcourseMode,
@@ -206,6 +213,7 @@ export default function ActasPage() {
         columns,
         withSubcourses,
         subcourseMode,
+        termColumns,
         maxLevel,
         subjectTypes,
         core.programKeys,
@@ -451,24 +459,38 @@ export default function ActasPage() {
                                                 />
                                                 Como columnas (horizontal): cada curso con sus subcursos inmediatos
                                             </label>
-                                            <label className="label cursor-pointer justify-start gap-2 text-sm">
+                                            <label
+                                                className={`label justify-start gap-2 text-sm ${termColumns ? "opacity-50" : "cursor-pointer"}`}
+                                                title={
+                                                    termColumns
+                                                        ? "El árbol completo no se imprime con los periodos en columnas"
+                                                        : undefined
+                                                }>
                                                 <input
                                                     type="radio"
                                                     className="radio radio-sm"
-                                                    checked={subcourseMode === "TREE"}
+                                                    checked={subcourseMode === "TREE" && !termColumns}
                                                     onChange={() => setSubcourseMode("TREE")}
+                                                    disabled={termColumns}
                                                 />
                                                 Árbol completo (sólo Excel): cada curso raíz con todos sus subcursos
                                                 como columnas
+                                                {termColumns && " — no disponible con los periodos en columnas"}
                                             </label>
                                         </div>
-                                        {subcourseMode === "TREE" && (
+                                        {subcourseMode === "COLUMNS" && termColumns && (
+                                            <span className="text-base-content/60 text-xs">
+                                                Cada periodo lleva sus subcursos y la calificación del curso; si no
+                                                caben en la hoja, el acta se parte en hojas por periodos.
+                                            </span>
+                                        )}
+                                        {subcourseMode === "TREE" && !termColumns && (
                                             <span className="text-base-content/60 text-xs">
                                                 Incluye todos los niveles y tipos, como está el árbol; los periodos van
                                                 como renglones de cada alumno. Es un reporte extenso.
                                             </span>
                                         )}
-                                        {subcourseMode === "COLUMNS" && severalTerms && (
+                                        {subcourseMode === "COLUMNS" && severalTerms && !termColumns && (
                                             <span className="text-base-content/60 text-xs">
                                                 Se recomienda un periodo por acta; con varios, los periodos van como
                                                 renglones de cada alumno.

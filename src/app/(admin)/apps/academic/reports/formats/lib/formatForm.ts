@@ -67,6 +67,17 @@ export const LAYOUT_OPTIONS: SelectOption[] = [
     { value: "TERM_STUDENTS", label: "Cada periodo con sus alumnos debajo" },
 ];
 
+// An acta's: also a row per student with the terms as columns (as a boleta).
+export const ACTA_LAYOUT_OPTIONS: SelectOption[] = [
+    ...LAYOUT_OPTIONS,
+    { value: "TERM_COLUMNS", label: "Un renglón por alumno, los periodos en columnas" },
+];
+
+export const ACTA_FINAL_FALLBACK_OPTIONS: SelectOption[] = [
+    { value: "AVERAGE", label: "El promedio de los periodos" },
+    { value: "NONE", label: "Vacía" },
+];
+
 export const ORIENTATION_OPTIONS: SelectOption[] = [
     { value: "PORTRAIT", label: "Vertical" },
     { value: "LANDSCAPE", label: "Horizontal" },

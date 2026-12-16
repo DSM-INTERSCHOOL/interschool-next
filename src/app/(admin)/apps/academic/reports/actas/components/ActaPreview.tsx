@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from "react";
 
-import { AcademicDataset, ReportRow, SubcourseColumn } from "@/interfaces/IAcademicReport";
+import { AcademicDataset, ReportRow, SubcourseColumn, TermColumn } from "@/interfaces/IAcademicReport";
 
 const cell = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
@@ -8,8 +8,10 @@ const cell = (value: unknown) => (value === null || value === undefined ? "" : S
 // (STUDENT_TERMS) or each term with its students (TERM_STUDENTS), one column
 // per grade column of the format. A course with its sub-courses as columns
 // (shape COLUMNS): see SubcourseColumnsPreview; its whole tree (TREE): see
-// TreePreview.
+// TreePreview. A row per student with the terms as columns (TERM_COLUMNS):
+// see TermColumnsPreview.
 export function ActaPreview({ dataset }: { dataset: AcademicDataset }) {
+    if (dataset.shape === "TERM_COLUMNS") return <TermColumnsPreview dataset={dataset} />;
     if (dataset.shape === "COLUMNS") return <SubcourseColumnsPreview dataset={dataset} />;
     if (dataset.shape === "TREE") return <TreePreview dataset={dataset} />;
     return <RowsPreview dataset={dataset} />;
@@ -100,6 +102,126 @@ function SubcourseColumnsPreview({ dataset }: { dataset: AcademicDataset }) {
                     })}
                 </tbody>
             </table>
+        </div>
+    );
+}
+
+interface TitleCell {
+    key: string;
+    label: string;
+    colSpan: number;
+    rowSpan: number;
+    own: boolean;
+}
+
+// The header of an acta with the terms as columns: a row per level of titles
+// (the parent term, the term, the course), each over the consecutive columns
+// that have it; a column's own title down to the last row.
+function termHeader(columns: TermColumn[]) {
+    const depth = Math.max(0, ...columns.map((column) => column.groups.length));
+    const rows: TitleCell[][] = Array.from({ length: depth + 1 }, () => []);
+    for (let level = 0; level <= depth; level++) {
+        let i = 0;
+        while (i < columns.length) {
+            const column = columns[i];
+            if (column.groups.length > level) {
+                const id = column.groups[level].id;
+                let j = i + 1;
+                let own = column.own;
+                while (j < columns.length && columns[j].groups[level]?.id === id) {
+                    own = own && columns[j].own;
+                    j++;
+                }
+                rows[level].push({
+                    key: `${level}-${i}`,
+                    label: column.groups[level].name,
+                    colSpan: j - i,
+                    rowSpan: 1,
+                    own,
+                });
+                i = j;
+            } else {
+                if (column.groups.length === level) {
+                    rows[level].push({
+                        key: column.id,
+                        label: column.label,
+                        colSpan: 1,
+                        rowSpan: depth - level + 1,
+                        own: column.own,
+                    });
+                }
+                i++;
+            }
+        }
+    }
+    return rows;
+}
+
+// A row per student, the terms as columns (as the boleta): each term's
+// fields (with sub-courses as columns, each child's and the course's), then
+// the average and the final.
+function TermColumnsPreview({ dataset }: { dataset: AcademicDataset }) {
+    const group = dataset.groups[0];
+    const columns = useMemo(() => group?.columns ?? [], [group]);
+    const header = useMemo(() => termHeader(columns), [columns]);
+    if (!group) return <p className="text-base-content/60 py-4 text-center">Sin datos.</p>;
+    const rows = group.rows ?? [];
+    const studentTitle = (row: ReportRow) =>
+        `${row.number}. ${row.student_name}` +
+        (group.header.divisible && row.specialty ? ` · ${row.specialty}` : "") +
+        (group.header.is_block && row.student_group ? ` · Grupo ${row.student_group}` : "");
+    const provisional = group.terms.filter((t) => t.status !== "CERRADO");
+
+    return (
+        <div className="space-y-2">
+            {provisional.length > 0 && (
+                <p className="text-base-content/60 text-xs">
+                    <span className="badge badge-warning badge-xs mr-1">provisional</span>
+                    {provisional.map((term) => term.description || term.term_id).join(", ")}
+                </p>
+            )}
+            <div className="border-base-300 rounded-box max-h-[70vh] overflow-auto border">
+                <table className="table-xs table">
+                    <thead className="bg-base-200">
+                        {header.map((cells, level) => (
+                            <tr key={level}>
+                                {level === 0 && <th rowSpan={header.length}>Alumno</th>}
+                                {cells.map((title) => (
+                                    <th
+                                        key={title.key}
+                                        colSpan={title.colSpan}
+                                        rowSpan={title.rowSpan}
+                                        className={`border-base-300 border-l text-center ${title.own ? "bg-info/15" : ""}`}>
+                                        {title.label}
+                                    </th>
+                                ))}
+                            </tr>
+                        ))}
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => {
+                            const failed = new Set(row.failed ?? []);
+                            return (
+                                <tr key={row.person_id}>
+                                    <td className="whitespace-nowrap">{studentTitle(row)}</td>
+                                    {columns.map((column) => (
+                                        <td
+                                            key={column.id}
+                                            title={
+                                                row.final_source?.[column.id] === "COMPUTED"
+                                                    ? "Sin calificación final: el promedio"
+                                                    : undefined
+                                            }
+                                            className={`border-base-300 border-l ${column.text ? "" : "text-center"} ${column.own ? "bg-info/10 font-medium" : ""} ${failed.has(column.id) ? "text-error" : ""} ${row.final_source?.[column.id] === "COMPUTED" ? "italic" : ""}`}>
+                                            {cell(row.values?.[column.id])}
+                                        </td>
+                                    ))}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }
