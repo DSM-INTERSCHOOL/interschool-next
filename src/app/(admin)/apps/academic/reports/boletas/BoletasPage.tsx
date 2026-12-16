@@ -59,8 +59,8 @@ const cardKey = (card: ReportCard) => `${card.key.person}|${card.key.group ?? ""
 // Boletas: one per student, the subjects in rows (grouped by category and/or
 // academy, each group with its average, and the general one; with the
 // sub-courses below their subject down to the levels chosen) and every term
-// in columns (a fixed layout), filled when published by the print date (or
-// always, the date ignored), with the final column. Opening a
+// in columns (a fixed layout), filled with every captured grade (by default)
+// or, considering the date, those published by it, with the final column. Opening a
 // student shows the boleta as it's printed; printing is for one student or
 // every listed one (one after another).
 export default function BoletasPage() {
@@ -70,8 +70,8 @@ export default function BoletasPage() {
     const [defaultOptions, setDefaultOptions] = useState<ReportCardOptions | null>(null);
     const [formatCode, setFormatCode] = useState("");
     const [asOf, setAsOf] = useState(today());
-    // every grade, whatever the terms' publication dates
-    const [ignoreDate, setIgnoreDate] = useState(false);
+    // only the terms published by asOf (default: every grade, the date ignored)
+    const [considerDate, setConsiderDate] = useState(false);
     const [classifiers, setClassifiers] = useState<Classifier[]>([]);
     const [fields, setFields] = useState<string[]>([]);
     const [maxLevel, setMaxLevel] = useState(0);
@@ -130,7 +130,7 @@ export default function BoletasPage() {
             filters: toFilters(filterState),
             format_code: formatCode || null,
             as_of: asOf,
-            ...(ignoreDate ? { ignore_publication: true } : {}),
+            ...(considerDate ? {} : { ignore_publication: true }),
             classifiers: offered.filter((level) => classifiers.includes(level)),
             ...(offeredFields.length > 1 ? { columns: fields } : {}),
             // the sub-courses' levels, when not the format's
@@ -144,7 +144,7 @@ export default function BoletasPage() {
         filterState,
         formatCode,
         asOf,
-        ignoreDate,
+        considerDate,
         classifiers,
         offered.join(),
         fields.join(),
@@ -306,41 +306,6 @@ export default function BoletasPage() {
                                 onChange={setFormatCode}
                                 placeholder="Boleta genérica"
                             />
-                            <TextField
-                                label="Fecha de impresión"
-                                type="date"
-                                value={asOf}
-                                onChange={setAsOf}
-                                disabled={ignoreDate}
-                                hint={
-                                    options?.publication === "ALL" || ignoreDate
-                                        ? "Se llenan todos los periodos."
-                                        : "Salen todos los periodos; se llenan los publicados a esta fecha."
-                                }
-                            />
-                            {options?.publication !== "ALL" && (
-                                <FieldShell label="Fecha de publicación" hint="Con cualquier calificación capturada.">
-                                    <label className="label cursor-pointer justify-start gap-2 pt-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            className="checkbox checkbox-sm"
-                                            checked={ignoreDate}
-                                            onChange={(event) => setIgnoreDate(event.target.checked)}
-                                        />
-                                        Ignorar la fecha
-                                    </label>
-                                </FieldShell>
-                            )}
-                            {!options?.max_level_fixed && (
-                                <SelectField
-                                    label="Subcursos"
-                                    value={String(maxLevel)}
-                                    options={LEVEL_OPTIONS}
-                                    onChange={(value) => setMaxLevel(Number(value || 0))}
-                                    placeholder="Solo las materias"
-                                    hint="Debajo de cada materia, con su propia calificación"
-                                />
-                            )}
                             {offered.length > 0 && (
                                 <FieldShell
                                     label="Agrupar materias por"
@@ -385,6 +350,47 @@ export default function BoletasPage() {
                                         ))}
                                     </div>
                                 </FieldShell>
+                            )}
+                            {!options?.max_level_fixed && (
+                                <SelectField
+                                    label="Subcursos"
+                                    value={String(maxLevel)}
+                                    options={LEVEL_OPTIONS}
+                                    onChange={(value) => setMaxLevel(Number(value || 0))}
+                                    placeholder="Solo las materias"
+                                    hint="Debajo de cada materia, con su propia calificación"
+                                />
+                            )}
+                            {options?.publication !== "ALL" && (
+                                // its own row, the last
+                                <div className="grid grid-cols-1 gap-3 md:col-span-4 md:grid-cols-4">
+                                    <FieldShell
+                                        label="Fecha de publicación"
+                                        hint={
+                                            considerDate
+                                                ? "Solo los periodos publicados a la fecha."
+                                                : "Se llenan todos los periodos con calificación capturada."
+                                        }>
+                                        <label className="label cursor-pointer justify-start gap-2 pt-2 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                className="checkbox checkbox-sm"
+                                                checked={considerDate}
+                                                onChange={(event) => setConsiderDate(event.target.checked)}
+                                            />
+                                            Considerar la fecha
+                                        </label>
+                                    </FieldShell>
+                                    {considerDate && (
+                                        <TextField
+                                            label="Fecha de impresión"
+                                            type="date"
+                                            value={asOf}
+                                            onChange={setAsOf}
+                                            hint="Salen todos los periodos; se llenan los publicados a esta fecha."
+                                        />
+                                    )}
+                                </div>
                             )}
                         </div>
                         {finalText && (
