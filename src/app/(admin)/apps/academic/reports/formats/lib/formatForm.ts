@@ -130,6 +130,12 @@ export const SUBJECT_LABEL_OPTIONS: SelectOption[] = [
     { value: "NAME", label: "El nombre de la materia" },
 ];
 
+// a boleta's sub-course with a classifier other than its subject's
+export const SUBCOURSE_SECTION_OPTIONS: SelectOption[] = [
+    { value: "PARENT", label: "Debajo de su materia" },
+    { value: "OWN", label: "En el grupo de su propia categoría (sin contar en promedios)" },
+];
+
 export const ORDER_STUDENTS_OPTIONS: SelectOption[] = [
     { value: "student_name", label: "Nombre del alumno" },
     { value: "student_id", label: "Folio" },

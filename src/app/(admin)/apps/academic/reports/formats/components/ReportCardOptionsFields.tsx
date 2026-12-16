@@ -16,6 +16,7 @@ import {
     DECIMALS_OPTIONS,
     ORDER_STUDENTS_OPTIONS,
     ORIENTATION_OPTIONS,
+    SUBCOURSE_SECTION_OPTIONS,
     SUBJECT_LABEL_OPTIONS,
 } from "../lib/formatForm";
 
@@ -273,6 +274,21 @@ export function ReportCardOptionsFields({ options, onChange, disabled }: ReportC
                             disabled={disabled}
                         />
                     </FieldShell>
+                    {(options.max_level ?? 0) > 0 && (
+                        <SelectField
+                            label="Subcursos con otra categoría"
+                            value={options.subcourse_sections ?? "PARENT"}
+                            options={SUBCOURSE_SECTION_OPTIONS}
+                            onChange={(value) =>
+                                set(
+                                    "subcourse_sections",
+                                    (value || "PARENT") as NonNullable<ReportCardOptions["subcourse_sections"]>,
+                                )
+                            }
+                            placeholder="Elige"
+                            disabled={disabled}
+                        />
+                    )}
                     <SelectField
                         label="Nombre de las materias"
                         value={options.subject_label}

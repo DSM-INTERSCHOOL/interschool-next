@@ -432,6 +432,8 @@ export interface ReportCardOptions {
     max_level_fixed: boolean;
     subject_types: string[] | null;
     subject_label: "KEY" | "NAME";
+    /** a sub-course with a classifier other than its subject's: below it, or in its own group */
+    subcourse_sections?: "PARENT" | "OWN";
     /** what each term shows per subject (the grade always) */
     columns: ConcentrateField[];
     /** the final column: the final term's grade (published), else the average of the terms shown */
