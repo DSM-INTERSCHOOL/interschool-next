@@ -4,6 +4,11 @@ import type { NextConfig } from "next";
 const WORDPRESS_ORIGIN = "https://interschoolmx.wpcomstaging.com";
 
 const nextConfig: NextConfig = {
+    // The legacy (Payara) wants its context roots with a trailing slash
+    // (/ISMeta/) and Next's own redirect drops it (an endless loop through
+    // the legacy proxy): middleware.ts does that redirect instead, for every
+    // path but the legacy ones.
+    skipTrailingSlashRedirect: true,
   eslint: {
     // Evita que ESLint falle el build en Vercel y local
     ignoreDuringBuilds: true,
