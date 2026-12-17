@@ -36,6 +36,7 @@ export interface CurriculumSubjectFormData {
     certificate_subject_id: string;
     certificate_subject_type_id: string;
     official_id: string;
+    official_name: string;
     academy_id: string;
     department_id: string;
     category_id: string;
@@ -60,6 +61,7 @@ const EMPTY_FORM: CurriculumSubjectFormData = {
     certificate_subject_id: "",
     certificate_subject_type_id: "",
     official_id: "",
+    official_name: "",
     academy_id: "",
     department_id: "",
     category_id: "",
@@ -90,6 +92,7 @@ const toForm = (node: CurriculumSubjectRead): CurriculumSubjectFormData => ({
     certificate_subject_id: str(node.certificate_subject_id),
     certificate_subject_type_id: str(node.certificate_subject_type_id),
     official_id: str(node.official_id),
+    official_name: str(node.official_name),
     academy_id: str(node.academy_id),
     department_id: str(node.department_id),
     category_id: str(node.category_id),
@@ -224,6 +227,7 @@ export const useCurriculumSubjectForm = (curriculumId: string, subjectId?: strin
                 certificate_subject_id: orNull(formData.certificate_subject_id),
                 certificate_subject_type_id: orNull(formData.certificate_subject_type_id),
                 official_id: orNull(formData.official_id),
+                official_name: orNull(formData.official_name),
                 is_root: formData.is_root,
             };
             if (subjectId) {

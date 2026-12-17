@@ -201,8 +201,13 @@ export default function CurriculumSubjectFormPage({ curriculumId, subjectId }: C
                 </FormSection>
 
                 <FormSection title="Certificado y registro oficial">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <TextField label="Clave oficial" value={formData.official_id} onChange={field("official_id")} />
+                        <TextField
+                            label="Nombre oficial"
+                            value={formData.official_name}
+                            onChange={field("official_name")}
+                        />
                         <TextField
                             label="Materia en certificado"
                             value={formData.certificate_subject_id}

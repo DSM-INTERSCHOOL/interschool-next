@@ -40,6 +40,7 @@ export interface CurriculumSubjectRead {
     certificate_subject_id?: string | null;
     certificate_subject_type_id?: string | null;
     official_id?: string | null;
+    official_name?: string | null;
     is_root?: boolean | null;
     created_by?: string | null;
     modified_by?: string | null;
@@ -68,6 +69,7 @@ export interface CurriculumSubjectFields {
     certificate_subject_id?: string | null;
     certificate_subject_type_id?: string | null;
     official_id?: string | null;
+    official_name?: string | null;
     is_root: boolean;
 }
 
