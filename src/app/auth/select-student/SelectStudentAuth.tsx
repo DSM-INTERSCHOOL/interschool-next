@@ -44,7 +44,7 @@ const SelectStudentAuthContent = () => {
             setIsLoading(true);
             setError("");
             try {
-                setAuthData(await selectStudentCore(selectedStudent, token));
+                setAuthData(await selectStudentCore(selectedStudent, token, studentSelectionData?.cookies));
                 await new Promise(resolve => setTimeout(resolve, 100));
                 router.push('/notificaciones');
             } catch (err) {
