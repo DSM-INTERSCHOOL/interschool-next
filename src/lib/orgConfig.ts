@@ -288,9 +288,9 @@ export const schoolMap: Record<string, SchoolInfo> = {
             "TC": "https://pr.nitamani.interschool.mx"
         },
         "1020": {
-            "MT": "https://mt.emlider.interschool.mx",
-            "ST": "https://al.emlider.interschool.mx",
-            "TC": "https://pr.emlider.interschool.mx"
+            "MT": "https://mt.emlider.idsm.xyz",
+            "ST": "https://al.emlider.idsm.xyz",
+            "TC": "https://pr.emlider.idsm.xyz"
         }
     }
 
