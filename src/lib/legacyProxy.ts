@@ -1,3 +1,5 @@
+import { TENANT_BRIDGE_SCHOOL_ID_COOKIE } from "@/lib/tenantBridge";
+
 // Legacy (Payara) screens served under the app's own host, for the schools
 // listed here: the browser only ever talks to the app (e.g.
 // app.interschool.mx), middleware.ts rewrites the legacy contexts' paths to
@@ -58,3 +60,19 @@ export const legacyProxyOrigin = (schoolId?: string | null, pathname: string = "
     if (typeof origins === "string") return origins;
     return origins[portalOf(pathname)] || origins.MT || null;
 };
+
+/** The base a legacy screen's path (/ISMeta/...) is loaded from in an
+ *  iframe: "" (this host, proxied) for the schools listed here, otherwise
+ *  the school's portal subdomain (portalName), as before. For a proxied
+ *  school it also sets the cookie the proxy finds the school by
+ *  (middleware.ts sets it on tenant paths; also here for the ?org= entry). */
+export const legacyFrameBase = (schoolId?: string | null, portalName?: string | null): string => {
+    if (!legacyProxyOrigin(schoolId)) return portalName ?? "";
+    if (typeof document !== "undefined") document.cookie = `${TENANT_BRIDGE_SCHOOL_ID_COOKIE}=${schoolId}; path=/`;
+    return "";
+};
+
+/** A legacy screen's URL for an iframe: an absolute one as it is, a path
+ *  on legacyFrameBase. */
+export const legacyFrameUrl = (legacyUrl: string, schoolId?: string | null, portalName?: string | null): string =>
+    legacyUrl?.startsWith("https://") ? legacyUrl : `${legacyFrameBase(schoolId, portalName)}${legacyUrl ?? ""}`;

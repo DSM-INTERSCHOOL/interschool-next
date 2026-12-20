@@ -4,24 +4,16 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useEffect, useState, useRef } from "react";
 import { removeDuplicateDomainCookies } from "@/services/auth.service";
-import { legacyProxyOrigin } from "@/lib/legacyProxy";
-import { TENANT_BRIDGE_SCHOOL_ID_COOKIE } from "@/lib/tenantBridge";
+import { legacyFrameUrl } from "@/lib/legacyProxy";
 
 const LegacyPage = () => {
     const legacyUrl = useAuthStore((state) => state.legacyUrl) as string;
     const legacyUrlTimestamp = useAuthStore((state) => state.legacyUrlTimestamp) as number;
     const token = useAuthStore((state) => state.token) as string;
     const { portalName, schoolId } = getOrgConfig();
-    // A school whose legacy is served under this host (lib/legacyProxy):
-    // same-origin path, which middleware.ts proxies to its legacy origin.
-    const proxied = !!legacyProxyOrigin(schoolId);
-    const legacyBase = proxied ? "" : portalName;
-    const completPath = legacyUrl?.startsWith('https://')? legacyUrl : `${legacyBase}${legacyUrl}`;
-    if (proxied && typeof document !== "undefined") {
-        // the proxy finds the school by this cookie (middleware.ts sets it
-        // on tenant paths; also set here for the ?org= entry)
-        document.cookie = `${TENANT_BRIDGE_SCHOOL_ID_COOKIE}=${schoolId}; path=/`;
-    }
+    // a school whose legacy is served under this host (lib/legacyProxy):
+    // same-origin path, which middleware.ts proxies to its legacy origin
+    const completPath = legacyFrameUrl(legacyUrl, schoolId, portalName);
 
     const [iframeReady, setIframeReady] = useState(false);
     const iframeRef = useRef<HTMLIFrameElement>(null);
