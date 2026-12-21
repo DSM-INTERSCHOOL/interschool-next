@@ -10,6 +10,7 @@ export interface IAcademicProgram {
   id: number;
   created: string; // ISO datetime string
   modified: string; // ISO datetime string
+  campus_ids?: number[]; // the campuses (planteles) it is in
 }
 
 export interface IAcademicProgramResponse {

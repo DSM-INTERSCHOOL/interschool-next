@@ -11,6 +11,7 @@ import * as announcementService from "@/services/announcement.service";
 import * as assignmentService from "@/services/assignment.service";
 import * as eventService from "@/services/event.service";
 import { getOrgConfig } from "@/lib/orgConfig";
+import { legacyFrameUrl } from "@/lib/legacyProxy";
 import { useNotifications } from "@/contexts/NotificationsContext";
 
 import { PublicationDetail, PublicationListItem, PollListItem, PollDetail } from "./components";
@@ -20,8 +21,9 @@ const LegacyPageHidden = () => {
     const legacyUrl = useAuthStore((state) => state.legacyUrl) as string;
     const setLegacyUrl = useAuthStore((state) => state.setLegacyUrl) as any;
 
-    const { portalName } = getOrgConfig();
-    const completPath = legacyUrl?.startsWith('https://')? legacyUrl : `${portalName}${legacyUrl}`;
+    const { portalName, schoolId } = getOrgConfig();
+    // same base as the legacy page (lib/legacyProxy): this host for a proxied school
+    const completPath = legacyFrameUrl(legacyUrl, schoolId, portalName);
 
     console.log({completPath, legacyUrl})
 

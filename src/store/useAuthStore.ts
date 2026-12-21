@@ -42,6 +42,7 @@ interface StudentSelectionData {
     status?: string;
     nombreEscuela?: string;
     baseUrl?: string;
+    login_mode?: string;
   };
 }
 

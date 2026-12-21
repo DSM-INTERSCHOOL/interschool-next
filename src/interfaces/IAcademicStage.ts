@@ -17,6 +17,7 @@ export interface IAcademicStage {
   created: string; // ISO datetime string
   modified: string; // ISO datetime string
   config: any | null; // Additional configuration (can be null)
+  campus_ids?: number[]; // the campuses (planteles) it is in
 }
 
 export interface IAcademicStageResponse {

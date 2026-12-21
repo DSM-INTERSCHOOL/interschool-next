@@ -4,13 +4,16 @@ import { getOrgConfig } from "@/lib/orgConfig";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useEffect, useState, useRef } from "react";
 import { removeDuplicateDomainCookies } from "@/services/auth.service";
+import { legacyFrameUrl } from "@/lib/legacyProxy";
 
 const LegacyPage = () => {
     const legacyUrl = useAuthStore((state) => state.legacyUrl) as string;
     const legacyUrlTimestamp = useAuthStore((state) => state.legacyUrlTimestamp) as number;
     const token = useAuthStore((state) => state.token) as string;
-    const { portalName } = getOrgConfig();
-    const completPath = legacyUrl?.startsWith('https://')? legacyUrl : `${portalName}${legacyUrl}`;
+    const { portalName, schoolId } = getOrgConfig();
+    // a school whose legacy is served under this host (lib/legacyProxy):
+    // same-origin path, which middleware.ts proxies to its legacy origin
+    const completPath = legacyFrameUrl(legacyUrl, schoolId, portalName);
 
     const [iframeReady, setIframeReady] = useState(false);
     const iframeRef = useRef<HTMLIFrameElement>(null);

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { resolveTenantRoute, decodeOrgParam, tenantPrefixFor } from '@/lib/orgConfig';
 import { TENANT_BRIDGE_SCHOOL_ID_COOKIE, TENANT_BRIDGE_PORTAL_NAME_COOKIE } from '@/lib/tenantBridge';
+import { LEGACY_CONTEXT_RE, legacyProxyOrigin } from '@/lib/legacyProxy';
 
 // NOTE: auth is enforced client-side only (see components/ProtectedRoute.tsx),
 // not here. An earlier version of this file also tried to gate on a
@@ -46,6 +47,28 @@ function resolveTenantPrefix(pathname: string) {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Legacy screens of a school served under this host (see lib/legacyProxy):
+  // proxied to its legacy origin, which the browser never sees. The school
+  // is the tenant's (the bridge cookie, also set by the legacy page).
+  if (LEGACY_CONTEXT_RE.test(pathname)) {
+    const origin = legacyProxyOrigin(
+      request.cookies.get(TENANT_BRIDGE_SCHOOL_ID_COOKIE)?.value, pathname);
+    if (origin) {
+      const response = NextResponse.rewrite(new URL(`${pathname}${request.nextUrl.search}`, origin));
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      return response;
+    }
+    return NextResponse.next();
+  }
+
+  // Next's trailing-slash redirect, off in next.config.ts for the legacy
+  // paths' sake: /foo/ -> /foo (308), as before, for everything else.
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    const url = new URL(request.url);
+    url.pathname = pathname.replace(/\/+$/, '') || '/';
+    return NextResponse.redirect(url, 308);
+  }
 
   // The root path is the one place this Next.js app and the WordPress
   // marketing site collide: `/` is both this app's `?org=`-resolving entry

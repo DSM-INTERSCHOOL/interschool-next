@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getPermisos } from '@/services/auth.service';
+import { loginBySchool } from '@/services/coreLogin.service';
 import { useAuthStore } from '@/store/useAuthStore';
 
 interface Permiso {
@@ -52,7 +52,7 @@ export const usePermisos = () => {
 
     try {
       console.log('Actualizando permisos desde la API...');
-      const response = await getPermisos({
+      const response = await loginBySchool({
         person_id: legacyPersonId,
         password: legacyPassword,
       });
