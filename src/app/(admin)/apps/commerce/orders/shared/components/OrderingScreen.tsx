@@ -92,7 +92,7 @@ export function OrderingScreen({
         clientLabel={clientLabel}
         onChoose={checkout.choosePaymentMethod}
         walletBalance={walletBalance}
-        onChooseSaldo={checkout.choosePaymentWithBalance}
+        onChooseSaldo={() => checkout.choosePaymentWithBalance(orderMode)}
         speiEnabled={checkout.speiEnabled}
       />
     );

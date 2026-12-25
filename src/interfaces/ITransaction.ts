@@ -56,6 +56,12 @@ export interface RealizarPagoRequest {
   receptor_regimen_fiscal?: string;
 }
 
+// The logged-in person paying their OWN order in full with their OWN
+// wallet. No amount: the backend always charges the order's total.
+export interface PagarConSaldoRequest {
+  order_id: number;
+}
+
 export interface RecargarSaldoRequest {
   person_internal_id: string;
   payments: PaymentTender[];
