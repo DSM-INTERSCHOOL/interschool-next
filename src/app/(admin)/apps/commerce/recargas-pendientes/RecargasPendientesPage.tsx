@@ -30,7 +30,12 @@ export default function RecargasPendientesPage() {
   const [cancelTarget, setCancelTarget] = useState<PendingPaymentRead | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<PendingPaymentRead | null>(null);
 
-  const concepto = (p: PendingPaymentRead) => (p.purpose === "ORDER" ? `Orden #${p.order_id}` : "Recarga de saldo");
+  // id_orden is the number the customer sees and writes on the transfer --
+  // never fall back to order_id, which could match someone else's id_orden.
+  const concepto = (p: PendingPaymentRead) => {
+    if (p.purpose !== "ORDER") return "Recarga de saldo";
+    return p.id_orden ? `Orden #${p.id_orden}` : "Orden";
+  };
 
   const handleCancel = async () => {
     if (!cancelTarget) return;

@@ -161,6 +161,7 @@ export interface PendingPaymentRead {
   id: number;
   school_id: number;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number; null for a WALLET_TOPUP
   payment_method: TenderMethod;
   payment_channel: string | null;
   amount: string; // Decimal -> string
