@@ -81,10 +81,10 @@ export default function FacturasPage() {
                 <input
                   type="text"
                   inputMode="numeric"
-                  placeholder="ID de la orden"
+                  placeholder="Número de orden"
                   className="input input-bordered input-sm w-full"
-                  value={form.orderId}
-                  onChange={(e) => form.setOrderId(e.target.value)}
+                  value={form.orderNumber}
+                  onChange={(e) => form.setOrderNumber(e.target.value)}
                 />
               </div>
               <div className="form-control">
@@ -154,7 +154,7 @@ export default function FacturasPage() {
                         <td>{cfdi.rfc}</td>
                         <td>{cfdi.razon_social}</td>
                         <td className="text-sm text-base-content/60">{formatDateTime(cfdi.fecha_hora ?? cfdi.created)}</td>
-                        <td className="text-sm text-base-content/60">#{cfdi.order_id}</td>
+                        <td className="text-sm text-base-content/60">{cfdi.id_orden ? `#${cfdi.id_orden}` : "—"}</td>
                         <td className="text-right font-medium">${Number(cfdi.total).toFixed(2)}</td>
                         <td>
                           <span className={`badge badge-sm ${ESTATUS_BADGE[cfdi.estatus] ?? "badge-ghost"}`}>
