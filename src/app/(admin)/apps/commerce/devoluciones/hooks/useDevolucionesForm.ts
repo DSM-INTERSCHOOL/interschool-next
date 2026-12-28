@@ -315,7 +315,7 @@ export const useDevolucionesForm = () => {
           },
         });
         const parts: string[] = [`Cambio registrado para la orden ${selectedOrder.id_orden}`];
-        if (result.new_order_id) parts.push(`nueva orden ${result.new_order_id}`);
+        if (result.new_id_orden) parts.push(`nueva orden ${result.new_id_orden}`);
         if (result.new_balance !== null) parts.push(`saldo del cliente: $${Number(result.new_balance).toFixed(2)}`);
         setSuccessMessage(parts.join(" · "));
       }

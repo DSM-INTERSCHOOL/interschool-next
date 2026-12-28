@@ -88,6 +88,7 @@ export interface TransactionResult {
   cfdi_id: number | null;
   uuid_fiscal: string | null;
   new_order_id: number | null;
+  new_id_orden: number | null; // that order's visible number
   new_balance: string | null; // Decimal -> string
   receipt_id: number | null;
   receipt_folio: number | null;
