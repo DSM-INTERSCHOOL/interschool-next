@@ -5,6 +5,7 @@ export interface CfdiRead {
   id: number;
   school_id: number;
   order_id: number;
+  id_orden: number | null; // the order's visible number
   comprobante_id: string | null;
   uuid_fiscal: string | null;
   serie: string | null;

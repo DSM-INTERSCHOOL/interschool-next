@@ -56,6 +56,12 @@ export interface RealizarPagoRequest {
   receptor_regimen_fiscal?: string;
 }
 
+// The logged-in person paying their OWN order in full with their OWN
+// wallet. No amount: the backend always charges the order's total.
+export interface PagarConSaldoRequest {
+  order_id: number;
+}
+
 export interface RecargarSaldoRequest {
   person_internal_id: string;
   payments: PaymentTender[];
@@ -82,6 +88,7 @@ export interface TransactionResult {
   cfdi_id: number | null;
   uuid_fiscal: string | null;
   new_order_id: number | null;
+  new_id_orden: number | null; // that order's visible number
   new_balance: string | null; // Decimal -> string
   receipt_id: number | null;
   receipt_folio: number | null;
@@ -155,6 +162,7 @@ export interface PendingPaymentRead {
   id: number;
   school_id: number;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number; null for a WALLET_TOPUP
   payment_method: TenderMethod;
   payment_channel: string | null;
   amount: string; // Decimal -> string
@@ -180,6 +188,7 @@ export interface WalletMovement {
   payment_method: string;
   payment_channel: string | null;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   reference: string | null;
   notes: string | null;
   amount: string;
@@ -226,6 +235,7 @@ export interface AccountMovement {
   payment_method: string;
   payment_channel: string | null;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   reference: string | null;
   notes: string | null;
   amount: string;
@@ -246,6 +256,7 @@ export interface AccountPendingPayment {
   created: string;
   purpose: "ORDER" | "WALLET_TOPUP";
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   amount: string;
   reference: string | null;
 }
