@@ -19,9 +19,9 @@ const getCurrentMonthRange = () => {
   return { start: toDateInputValue(start), end: toDateInputValue(end) };
 };
 
-const buildFilters = (orderId: string, rfc: string, estatus: string, startDate: string, endDate: string) => {
+const buildFilters = (orderNumber: string, rfc: string, estatus: string, startDate: string, endDate: string) => {
   const clauses: string[] = [];
-  if (orderId.trim()) clauses.push(`order_id::eq::${orderId.trim()}`);
+  if (orderNumber.trim()) clauses.push(`id_orden::eq::${orderNumber.trim()}`);
   if (rfc.trim()) clauses.push(`rfc::eq::${rfc.trim().toUpperCase()}`);
   if (estatus) clauses.push(`estatus::eq::${estatus}`);
   if (startDate) clauses.push(`created::gte::${startDate}T00:00:00`);
@@ -31,7 +31,7 @@ const buildFilters = (orderId: string, rfc: string, estatus: string, startDate: 
 
 export const useFacturasHistorial = () => {
   const defaultRange = useMemo(getCurrentMonthRange, []);
-  const [orderId, setOrderId] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
   const [rfc, setRfc] = useState("");
   const [estatus, setEstatus] = useState("");
   const [startDate, setStartDate] = useState(defaultRange.start);
@@ -45,7 +45,7 @@ export const useFacturasHistorial = () => {
       setLoading(true);
       setError(null);
       const { schoolId } = getOrgConfig();
-      const filters = buildFilters(orderId, rfc, estatus, startDate, endDate);
+      const filters = buildFilters(orderNumber, rfc, estatus, startDate, endDate);
       const data = await getCfdiList({ schoolId, filters: filters || undefined });
       setCfdis(data);
     } catch (err: any) {
@@ -53,7 +53,7 @@ export const useFacturasHistorial = () => {
     } finally {
       setLoading(false);
     }
-  }, [orderId, rfc, estatus, startDate, endDate]);
+  }, [orderNumber, rfc, estatus, startDate, endDate]);
 
   useEffect(() => {
     const timer = setTimeout(load, DEBOUNCE_MS);
@@ -61,7 +61,7 @@ export const useFacturasHistorial = () => {
   }, [load]);
 
   const clearFilters = () => {
-    setOrderId("");
+    setOrderNumber("");
     setRfc("");
     setEstatus("");
     setStartDate(defaultRange.start);
@@ -69,14 +69,14 @@ export const useFacturasHistorial = () => {
   };
 
   const hasFilters =
-    Boolean(orderId || rfc || estatus) || startDate !== defaultRange.start || endDate !== defaultRange.end;
+    Boolean(orderNumber || rfc || estatus) || startDate !== defaultRange.start || endDate !== defaultRange.end;
 
   return {
     cfdis,
     loading,
     error,
-    orderId,
-    setOrderId,
+    orderNumber,
+    setOrderNumber,
     rfc,
     setRfc,
     estatus,

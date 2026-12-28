@@ -18,6 +18,7 @@ export interface ReceiptRead {
   id: number;
   school_id: number;
   order_id: number;
+  id_orden: number | null; // the order's visible number
   folio: number;
   client_person_internal_id: string | null;
   client_name: string;

@@ -19,8 +19,8 @@ export const methodLabel = (method: string, channel?: string | null) => {
   return channel === "SPEI" && method !== "SPEI" ? `${label} (SPEI)` : label;
 };
 
-export const movementDetail = (m: { order_id: number | null; reference: string | null; notes: string | null }) => {
-  const parts = [m.order_id ? `Orden #${m.order_id}` : null, m.reference, m.notes].filter(Boolean);
+export const movementDetail = (m: { id_orden: number | null; reference: string | null; notes: string | null }) => {
+  const parts = [m.id_orden ? `Orden #${m.id_orden}` : null, m.reference, m.notes].filter(Boolean);
   return parts.length ? parts.join(" · ") : "—";
 };
 

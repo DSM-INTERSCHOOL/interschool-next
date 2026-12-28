@@ -187,6 +187,7 @@ export interface WalletMovement {
   payment_method: string;
   payment_channel: string | null;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   reference: string | null;
   notes: string | null;
   amount: string;
@@ -233,6 +234,7 @@ export interface AccountMovement {
   payment_method: string;
   payment_channel: string | null;
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   reference: string | null;
   notes: string | null;
   amount: string;
@@ -253,6 +255,7 @@ export interface AccountPendingPayment {
   created: string;
   purpose: "ORDER" | "WALLET_TOPUP";
   order_id: number | null;
+  id_orden: number | null; // the order's visible number
   amount: string;
   reference: string | null;
 }

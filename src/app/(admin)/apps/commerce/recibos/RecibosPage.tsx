@@ -126,7 +126,7 @@ export default function RecibosPage() {
                         <td className="font-medium">{receipt.folio}</td>
                         <td>{receipt.client_name}</td>
                         <td className="text-sm text-base-content/60">{formatDateTime(receipt.created)}</td>
-                        <td className="text-sm text-base-content/60">#{receipt.order_id}</td>
+                        <td className="text-sm text-base-content/60">{receipt.id_orden ? `#${receipt.id_orden}` : "—"}</td>
                         <td className="text-right font-medium">${Number(receipt.total).toFixed(2)}</td>
                         <td>
                           <div className="flex justify-end">
