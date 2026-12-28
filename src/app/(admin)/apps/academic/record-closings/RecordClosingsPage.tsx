@@ -297,11 +297,21 @@ export default function RecordClosingsPage() {
             });
             setReport(result);
             if (!dryRun) {
+                const history = result.history;
+                const historyText = !history
+                    ? ""
+                    : history.error
+                      ? ""
+                      : `. Historial académico consolidado: ${history.attempts_created ?? 0} intentos nuevos, ` +
+                        `${history.attempts_updated ?? 0} actualizados`;
                 setMessage(
                     result.status === "CERRADO"
-                        ? `Cierre ${result.closing_id} aplicado: ${result.students} alumnos`
+                        ? `Cierre ${result.closing_id} aplicado: ${result.students} alumnos${historyText}`
                         : "No se cerró: hay problemas que lo impiden",
                 );
+                if (history?.error) {
+                    setError(`${history.error}. Puedes correrla desde "Consolidar historial".`);
+                }
                 await loadClosings();
             }
         } catch (err) {

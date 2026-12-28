@@ -28,6 +28,17 @@ export interface ClosingReport {
     unchanged: number;
     blocking: ClosingIssue[];
     warnings: ClosingIssue[];
+    // a closing (not a preview) consolidates its final results into the
+    // academic history; error: the closing stands, the history wasn't updated
+    history?: {
+        students?: number;
+        attempts_created?: number;
+        attempts_updated?: number;
+        attempts_deleted?: number;
+        history_created?: number;
+        history_updated?: number;
+        error?: string;
+    };
 }
 
 export interface ClosingRequest {
