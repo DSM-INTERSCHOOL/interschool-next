@@ -182,7 +182,7 @@ export const schoolMap: Record<string, SchoolInfo> = {
     },
     "1020": {
         school_name: "EMLIDER",
-        school_image: ""
+        school_image: "https://s3.us-east-2.amazonaws.com/app.content.interschool.mx/app_content/app_static_files/logo_emlider_2026.jpeg"
     }
 };
 
