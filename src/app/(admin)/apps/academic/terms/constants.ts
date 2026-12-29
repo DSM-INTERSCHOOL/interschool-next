@@ -45,6 +45,8 @@ export const CALCULATED_TERM_TYPES = [RESULT_TERM_TYPE, FINAL_TERM_TYPE];
 export const TERM_TYPE_OPTIONS: SelectOption[] = [
     { value: "ORDINARIO", label: "Ordinario" },
     { value: "SUB_PERIODO", label: "Subperiodo" },
+    // captured after the final, for whoever failed it: an attempt of its own in the academic history
+    { value: "EXTRAORDINARIO", label: "Extraordinario" },
     { value: RESULT_TERM_TYPE, label: "Periodo resultado" },
     { value: FINAL_TERM_TYPE, label: "Final" },
 ];

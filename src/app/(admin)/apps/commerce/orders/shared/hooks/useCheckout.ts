@@ -9,7 +9,7 @@ import {
   getOrder,
   getProductAvailability,
 } from "@/services/order.service";
-import { realizarPago } from "@/services/transaction.service";
+import { pagarConSaldo, realizarPago } from "@/services/transaction.service";
 import { getPaymentChannelConfig } from "@/services/paymentChannelConfig.service";
 import { CartLine } from "./useCart";
 
@@ -171,23 +171,28 @@ export const useCheckout = () => {
 
   // Unlike choosePaymentMethod (VENTANILLA/SPEI, which only record intent
   // -- "go pay at the counter" / "here's the CLABE" -- via checkout()),
-  // paying with wallet balance is an immediate, completed payment: it goes
-  // through realizarPago with a SALDO tender for the full total, which
-  // debits the wallet and marks the order PAID directly (not just PLACED).
-  const choosePaymentWithBalance = async () => {
+  // paying with wallet balance is an immediate, completed payment for the
+  // full total: it debits the wallet and marks the order PAID directly (not
+  // just PLACED). In self-service the client pays their own order
+  // (pagarConSaldo); an operator charging a client's wallet goes through
+  // realizarPago like any Cobros payment, so it needs their open caja.
+  const choosePaymentWithBalance = async (orderMode: OrderMode) => {
     if (!order) return;
     setPhase("submittingPayment");
     setError(null);
     try {
       const { schoolId } = getOrgConfig();
-      const result = await realizarPago({
-        schoolId,
-        dto: {
-          order_id: order.id,
-          payments: [{ payment_method: "SALDO", amount: Number(order.total), cambio: 0 }],
-          facturar: false,
-        },
-      });
+      const result =
+        orderMode === "SELF_SERVICE"
+          ? await pagarConSaldo({ schoolId, dto: { order_id: order.id } })
+          : await realizarPago({
+              schoolId,
+              dto: {
+                order_id: order.id,
+                payments: [{ payment_method: "SALDO", amount: Number(order.total), cambio: 0 }],
+                facturar: false,
+              },
+            });
       setInstructions({
         id_orden: order.id_orden,
         total: order.total,

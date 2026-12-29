@@ -17,10 +17,8 @@ const Divider = ({ solid = false }: { solid?: boolean }) => (
 
 interface ReciboViewProps {
   receipt: ReceiptRead;
-  // The order's human-facing id_orden, when the caller already has it on
-  // hand (e.g. Cobros just paid that exact order) -- falls back to the
-  // receipt's own internal order_id otherwise (still unambiguous, just not
-  // the number shown elsewhere in the app for this order).
+  // Only needed when the caller already has it on hand (Cobros); defaults
+  // to the receipt's own id_orden.
   orderNumber?: number;
 }
 
@@ -39,7 +37,7 @@ export function ReciboView({ receipt, orderNumber }: ReciboViewProps) {
       <div className="flex flex-col items-center gap-0.5 text-center">
         <p className="text-sm font-bold">RECIBO DE PAGO</p>
         <p className="text-lg font-bold">Folio {receipt.folio}</p>
-        <p>Orden {orderNumber ?? receipt.order_id}</p>
+        <p>Orden {orderNumber ?? receipt.id_orden ?? "—"}</p>
         <p>
           {fecha} {hora}
         </p>

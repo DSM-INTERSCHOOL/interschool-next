@@ -3,6 +3,7 @@ import {
   AccountStatement,
   DevolverPedidosRequest,
   FacturarRequest,
+  PagarConSaldoRequest,
   PendingPaymentRead,
   RealizarCambiosRequest,
   RealizarPagoRequest,
@@ -24,6 +25,19 @@ export const realizarPago = async ({
 }: ServiceArgs & { dto: RealizarPagoRequest }): Promise<TransactionResult> => {
   const response = await commerceApi.post<TransactionResult>(
     `/schools/${schoolId}/transactions/realizar-pago`,
+    dto
+  );
+  return response.data;
+};
+
+// Self-service: the logged-in person pays their own order with their own
+// wallet. Unlike realizarPago it needs neither a staff role nor an open caja.
+export const pagarConSaldo = async ({
+  schoolId,
+  dto,
+}: ServiceArgs & { dto: PagarConSaldoRequest }): Promise<TransactionResult> => {
+  const response = await commerceApi.post<TransactionResult>(
+    `/schools/${schoolId}/transactions/pagar-con-saldo`,
     dto
   );
   return response.data;

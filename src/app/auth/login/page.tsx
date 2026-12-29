@@ -2,7 +2,7 @@
 
 import type { Metadata } from "next";
 import { AppLink as Link } from "@/components/AppLink";
-import React, { useEffect, Suspense } from "react";
+import React, { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from 'next/navigation';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
@@ -15,6 +15,7 @@ import { SchoolBadge } from "@/components/SchoolBadge";
 import { LoginAuth } from "./LoginAuth";
 import { getOrgConfig, schoolMap } from "@/lib/orgConfig";
 import { useCurrentTenant } from "@/hooks/useCurrentTenant";
+import { getSchoolBranding, ISchoolBranding } from "@/services/auth.service";
 
 const LoginRedirectHandler = () => {
     const { isAuthenticated } = useAuth();
@@ -52,9 +53,24 @@ const LoginPageContent = () => {
     const currentTenant = useCurrentTenant();
     const config = getOrgConfig();
 
+    const schoolId = currentTenant?.schoolId ?? config.schoolId;
+
+    // El nombre y logo salen de la BD (endpoint público); schoolMap queda
+    // como respaldo mientras carga o si el endpoint falla.
+    const [branding, setBranding] = useState<ISchoolBranding | null>(null);
+    useEffect(() => {
+        if (!schoolId) return;
+        let cancelled = false;
+        setBranding(null);
+        getSchoolBranding(schoolId)
+            .then((data) => { if (!cancelled) setBranding(data); })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [schoolId]);
+
     const schoolInfo = currentTenant ? schoolMap[currentTenant.schoolId] : null;
-    const schoolName = schoolInfo?.school_name;
-    const schoolImage = schoolInfo?.school_image;
+    const schoolName = branding?.name || schoolInfo?.school_name;
+    const schoolImage = branding?.logo_path || schoolInfo?.school_image;
 
     const portalName = currentTenant
         ? PORTAL_LABEL[currentTenant.portalSegment] ?? 'Portal'

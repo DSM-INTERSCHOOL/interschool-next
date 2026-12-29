@@ -388,6 +388,20 @@ export const getSchool = async (schoolId: string | number): Promise<ISchool> => 
     return response.data;
 };
 
+export interface ISchoolBranding {
+    id: number;
+    name: string;
+    logo_path: string | null;
+}
+
+/** Público (sin token): nombre y logo de la escuela, para la página de login. */
+export const getSchoolBranding = async (schoolId: string | number): Promise<ISchoolBranding> => {
+    const response = await axios.get<ISchoolBranding>(
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/schools/${schoolId}/branding`
+    );
+    return response.data;
+};
+
 export const getAppointmentRecipients = async ({
   schoolId,
   personId,
