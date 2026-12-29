@@ -21,6 +21,7 @@ import {
 
 import { ErrorAlert, SelectField } from "../components/FormFields";
 import { groupLabel, useAcademicYearOptions, useCoreGroups } from "../hooks/useCoreGroups";
+import { CorrectionsCard } from "./CorrectionsCard";
 
 const SCOPES = [
     { value: "ROOTS", label: "Materias (sin submaterias)" },
@@ -176,69 +177,83 @@ const RECORD_ISSUE_LABELS: Record<string, string> = {
     TERM_CLOSE_BLOCKED: "Periodos que no se pudieron cerrar automáticamente",
 };
 
-// The year's open issues of the record: changes the closed terms or years
-// didn't take (reopen to let them in) and terms the automatic closing
-// couldn't close (tried again every day). Reloaded with the closings.
+// The year's open issues of the record: changes the closed terms didn't
+// take (applied as corrections, CorrectionsCard) and the rest (terms the
+// automatic closing couldn't close, tried again every day; the history's).
+// Reloaded with the closings.
 function IssuesCard({ yearValue, closings }: { yearValue: string; closings: Closing[] }) {
-    const [issues, setIssues] = useState<RecordIssue[]>([]);
+    const [all, setAll] = useState<RecordIssue[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         if (!yearValue) return;
         getRecordIssues(yearValue)
             .then((data) => {
-                setIssues(data);
+                setAll(data);
                 setError(null);
             })
             .catch((err) => setError(getApiErrorMessage(err, "No se pudieron cargar las incidencias")));
-    }, [yearValue, closings]);
+    }, [yearValue, closings, reloadKey]);
 
-    if (!error && issues.length === 0) return null;
+    const corrections = useMemo(() => all.filter((issue) => issue.type === "CHANGED_AFTER_CLOSE"), [all]);
+    const issues = useMemo(() => all.filter((issue) => issue.type !== "CHANGED_AFTER_CLOSE"), [all]);
+    const correctionsCard = <CorrectionsCard issues={corrections} onApplied={() => setReloadKey((key) => key + 1)} />;
+
+    if (!error && issues.length === 0) return correctionsCard;
     const byType = issues.reduce<Record<string, number>>((acc, issue) => {
         acc[issue.type] = (acc[issue.type] ?? 0) + 1;
         return acc;
     }, {});
     return (
-        <div className="card bg-base-100 shadow-lg">
-            <div className="card-body">
-                <h3 className="font-medium">Incidencias del historial</h3>
-                <ErrorAlert message={error} />
-                <div className="text-sm">
-                    {Object.entries(byType)
-                        .map(([type, count]) => `${RECORD_ISSUE_LABELS[type] ?? type} (${count})`)
-                        .join(", ")}
+        <>
+            {correctionsCard}
+            <div className="card bg-base-100 shadow-lg">
+                <div className="card-body">
+                    <h3 className="font-medium">Incidencias del historial</h3>
+                    <ErrorAlert message={error} />
+                    <div className="text-sm">
+                        {Object.entries(byType)
+                            .map(([type, count]) => `${RECORD_ISSUE_LABELS[type] ?? type} (${count})`)
+                            .join(", ")}
+                    </div>
+                    <button
+                        type="button"
+                        className="btn btn-link btn-xs self-start px-0"
+                        onClick={() => setOpen(!open)}>
+                        {open ? "Ocultar detalle" : "Ver detalle"}
+                    </button>
+                    {open && (
+                        <ul className="max-h-64 list-disc overflow-y-auto pl-5 text-sm">
+                            {issues.map((issue) => (
+                                <li key={issue.id}>
+                                    {[
+                                        issue.term_id && `Periodo ${issue.term_id}`,
+                                        issue.academic_stage_id && `etapa ${issue.academic_stage_id}`,
+                                        issue.person_id && `alumno ${issue.person_id}`,
+                                        issue.course_id,
+                                        issue.detail?.message,
+                                        ...(issue.detail?.issues ?? []).slice(0, 3).map((i) => i.message ?? i.type),
+                                    ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
-                <button type="button" className="btn btn-link btn-xs self-start px-0" onClick={() => setOpen(!open)}>
-                    {open ? "Ocultar detalle" : "Ver detalle"}
-                </button>
-                {open && (
-                    <ul className="max-h-64 list-disc overflow-y-auto pl-5 text-sm">
-                        {issues.map((issue) => (
-                            <li key={issue.id}>
-                                {[
-                                    issue.term_id && `Periodo ${issue.term_id}`,
-                                    issue.academic_stage_id && `etapa ${issue.academic_stage_id}`,
-                                    issue.person_id && `alumno ${issue.person_id}`,
-                                    issue.course_id,
-                                    issue.detail?.message,
-                                    ...(issue.detail?.issues ?? []).slice(0, 3).map((i) => i.message ?? i.type),
-                                ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                            </li>
-                        ))}
-                    </ul>
-                )}
             </div>
-        </div>
+        </>
     );
 }
 
 // Closing a school year (or a group of it) fixes its grades in the academic
 // record (core): first a preview of what it would do and what keeps it
-// from being closed, then the closing. A closing can be reopened (with a
-// reason) to let later corrections reach the record.
+// from being closed, then the closing (which consolidates the academic
+// history). Terms still open keep taking their grades after it; later
+// changes of closed terms are applied as corrections (CorrectionsCard). A
+// closing can still be reopened (with a reason).
 export default function RecordClosingsPage() {
     const { years, defaultYear, error: yearsError } = useAcademicYearOptions();
     const { allGroups } = useCoreGroups();

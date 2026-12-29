@@ -60,6 +60,8 @@ export interface Closing {
     // a closing by term: by its dates (closed when its closing time plus
     // the grace days are past, reopened when its closing time moves later)
     academic_stage_id: string | null;
+    // the campus whose own terms it closed ("" the stage's general ones)
+    campus_id?: string | null;
     term_id: string | null;
     term_closing_time: string | null;
     scope: RecordScope;
@@ -149,6 +151,54 @@ export interface RecordIssue {
     source: string;
     created: string;
 }
+
+// Corrections after a closing: the grades' current value of each change a
+// closed year or term didn't take, written in the record (the row stays
+// closed, logged with the reason); then the student's academic history is
+// consolidated again. dry_run: what would change.
+export interface CorrectionValues {
+    mark?: string | null;
+    display?: string | null;
+    passed?: boolean | null;
+}
+
+export interface CorrectionChange {
+    issue_id: number;
+    person_id: string;
+    academic_year_id: string;
+    course_id: string;
+    term_id: string;
+    subject_name?: string | null;
+    term_name?: string | null;
+    change: "INSERT" | "UPDATE" | "DELETE";
+    before: CorrectionValues | null;
+    after: CorrectionValues | null;
+}
+
+export interface CorrectionReport {
+    dry_run: boolean;
+    issues: number;
+    rows_applied: number;
+    changes: CorrectionChange[];
+    // by school year: the history consolidated again (students whose year is closed)
+    history: Record<
+        string,
+        { students?: number; attempts_created?: number; attempts_updated?: number; error?: string }
+    >;
+}
+
+export const applyRecordIssues = async (
+    issueIds: number[],
+    reason: string | null,
+    dryRun: boolean,
+): Promise<CorrectionReport> => {
+    const response = await api.post<CorrectionReport>(
+        `${base()}/issues/apply`,
+        { issue_ids: issueIds, reason, dry_run: dryRun },
+        { timeout: 5 * 60 * 1000 },
+    );
+    return response.data;
+};
 
 export const getRecordIssues = async (academicYearId: string): Promise<RecordIssue[]> => {
     const response = await api.get<RecordIssue[]>(`${base()}/issues`, {

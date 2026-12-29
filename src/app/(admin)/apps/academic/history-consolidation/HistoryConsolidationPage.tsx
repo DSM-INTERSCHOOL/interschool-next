@@ -183,7 +183,7 @@ export default function HistoryConsolidationPage() {
                             Pasa al historial académico la calificación final de cada materia: la del periodo final como
                             intento ordinario y la de cada periodo extraordinario como un intento más. Se puede volver a
                             correr: actualiza lo que cambió y respeta lo corregido a mano. El cierre de ciclo ya lo hace
-                            al cerrar; aquí se vuelve a correr, por ejemplo tras capturar un extraordinario.
+                            al cerrar; aquí es para los ciclos cerrados antes de eso o si la del cierre falló.
                         </p>
                         <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-4">
                             <SelectField

@@ -12,7 +12,14 @@ import { useAcademicOptions } from "../hooks/useAcademicOptions";
 import { useCampusSelection } from "../hooks/useCampuses";
 import { GradeCapture } from "./components/GradeCapture";
 import { SelectionFrame, optionLabel } from "./components/SelectionFrame";
-import { GradeSelection, useGradeCapture, useGradeFilters, useTermWindow, useUnsavedWarning } from "./hooks";
+import {
+    GradeSelection,
+    useGradeCapture,
+    useGradeFilters,
+    useRecordTermClosed,
+    useTermWindow,
+    useUnsavedWarning,
+} from "./hooks";
 
 type PendingChange = { field: keyof GradeSelection; value: string } | null;
 
@@ -39,12 +46,14 @@ export default function GradesPage() {
     // the administrative capture: not bound by the terms' dates
     const capture = useGradeCapture(course?.course_id ?? "", selection.termId, "ADMIN");
     const { dirtyCount, discardChanges } = capture;
-    const { closedReason } = useTermWindow(
+    const { closedReason, term: groupTerm } = useTermWindow(
         selection.academicYearId,
         selection.academicStageId,
         selection.termId,
         selection.groupId,
     );
+    // closed in the academic record too: what is captured waits for its authorization
+    const recordClosed = useRecordTermClosed(groupTerm);
     const [pending, setPending] = useState<PendingChange>(null);
 
     // Changing the course or term with unsaved grades asks first.
@@ -172,7 +181,13 @@ export default function GradesPage() {
                                 capture={capture}
                                 termLabel={term?.description || selection.termId}
                                 notice={
-                                    closedReason ? `${closedReason} Como administrador puedes seguir capturando.` : null
+                                    recordClosed
+                                        ? `${closedReason ?? ""} Este periodo ya está cerrado en el historial académico: ` +
+                                          "puedes capturar la corrección, pero no llegará al historial hasta que se " +
+                                          'autorice en "Cierre de ciclo" → "Cambios después del cierre".'
+                                        : closedReason
+                                          ? `${closedReason} Como administrador puedes seguir capturando.`
+                                          : null
                                 }
                             />
                         </div>
